@@ -6,6 +6,7 @@ import {
   getDescendantPartnerIds,
 } from "@/lib/partner-tree";
 import { toNumber } from "@/lib/format";
+import { getNextCpeUsername } from "@/lib/credentials";
 import { PartnerSimpleShell } from "@/components/partner/partner-simple-shell";
 import {
   PartnerTreePortal,
@@ -164,6 +165,7 @@ export default async function PartnerOverviewPage({
   }));
 
   const suggestedSubCode = `PTN-${String(allPartnersCount + 1).padStart(3, "0")}`;
+  const suggestedSubUsername = await getNextCpeUsername();
 
   return (
     <PartnerSimpleShell
@@ -210,6 +212,7 @@ export default async function PartnerOverviewPage({
         }}
         canEdit={isPreview}
         suggestedSubCode={suggestedSubCode}
+        suggestedSubUsername={suggestedSubUsername}
       />
     </PartnerSimpleShell>
   );

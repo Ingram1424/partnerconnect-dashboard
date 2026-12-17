@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { toNumber } from "@/lib/format";
+import { getNextCpeUsername } from "@/lib/credentials";
 import { PartnerCardsHome } from "@/components/admin/partner-cards-home";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,13 @@ export default async function AdminDashboardPage() {
   });
 
   const suggestedCode = `PTN-${String(partners.length + 1).padStart(3, "0")}`;
+  const suggestedUsername = await getNextCpeUsername();
 
-  return <PartnerCardsHome partners={cards} suggestedCode={suggestedCode} />;
+  return (
+    <PartnerCardsHome
+      partners={cards}
+      suggestedCode={suggestedCode}
+      suggestedUsername={suggestedUsername}
+    />
+  );
 }

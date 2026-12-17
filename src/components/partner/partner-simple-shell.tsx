@@ -219,11 +219,11 @@ export function PartnerSimpleShell({
             />
           </div>
           <div>
-            <Label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</Label>
+            <Label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</Label>
             <Input
               type="password"
               required
-              minLength={8}
+              minLength={6}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
             />

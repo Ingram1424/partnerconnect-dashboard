@@ -129,6 +129,7 @@ export function PartnerTreePortal({
   totals,
   canEdit,
   suggestedSubCode,
+  suggestedSubUsername,
 }: {
   partner: PortalPartnerProfile;
   locations: PortalLocationItem[];
@@ -142,6 +143,7 @@ export function PartnerTreePortal({
   };
   canEdit: boolean;
   suggestedSubCode: string;
+  suggestedSubUsername: string;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<"tree" | "network">("tree");
@@ -194,10 +196,18 @@ export function PartnerTreePortal({
   const [subPosition, setSubPosition] = React.useState("");
   const [subPhone, setSubPhone] = React.useState("");
   const [subEmail, setSubEmail] = React.useState("");
-  const [subUsername, setSubUsername] = React.useState("");
+  const [subUsername, setSubUsername] = React.useState(suggestedSubUsername);
   const [subPassword, setSubPassword] = React.useState("");
   const [subError, setSubError] = React.useState<string | null>(null);
   const [savingSub, setSavingSub] = React.useState(false);
+
+  const openAddSubPartner = () => {
+    setSubCode(suggestedSubCode);
+    setSubUsername(suggestedSubUsername);
+    setSubPassword(String(Math.floor(100000 + Math.random() * 900000)));
+    setSubError(null);
+    setAddSubOpen(true);
+  };
 
   const selectedLocation =
     locations.find((l) => l.id === selectedLocId) ?? null;
@@ -979,7 +989,7 @@ export function PartnerTreePortal({
                 <div className="mt-4">
                   <Button
                     size="sm"
-                    onClick={() => setAddSubOpen(true)}
+                    onClick={openAddSubPartner}
                     className="rounded-xl"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
@@ -1009,7 +1019,7 @@ export function PartnerTreePortal({
                 <Button
                   size="sm"
                   className="mt-3 rounded-xl"
-                  onClick={() => setAddSubOpen(true)}
+                  onClick={openAddSubPartner}
                 >
                   <UserPlus className="h-3.5 w-3.5" />
                   เพิ่มพาร์ทเนอร์ย่อยคนแรก

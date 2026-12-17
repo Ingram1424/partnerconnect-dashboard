@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import {
   Camera,
   Check,
+  Copy,
   Edit2,
   GitFork,
   Mail,
   MapPin,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   Share2,
   Users,
@@ -44,12 +46,18 @@ export interface PartnerCardItem {
   totalCommission: number;
 }
 
+function generateEasyPassword() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
 export function PartnerCardsHome({
   partners,
   suggestedCode,
+  suggestedUsername,
 }: {
   partners: PartnerCardItem[];
   suggestedCode: string;
+  suggestedUsername: string;
 }) {
   const router = useRouter();
   const [search, setSearch] = React.useState("");
@@ -69,8 +77,9 @@ export function PartnerCardsHome({
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [parentPartnerId, setParentPartnerId] = React.useState("");
-  const [username, setUsername] = React.useState("");
+  const [username, setUsername] = React.useState(suggestedUsername);
   const [password, setPassword] = React.useState("");
+  const [copiedCreds, setCopiedCreds] = React.useState(false);
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
 
   const filtered = React.useMemo(() => {
@@ -97,8 +106,9 @@ export function PartnerCardsHome({
     setPhone("");
     setEmail("");
     setParentPartnerId("");
-    setUsername("");
-    setPassword("");
+    setUsername(suggestedUsername);
+    setPassword(generateEasyPassword());
+    setCopiedCreds(false);
     setAvatarFile(null);
     setModalOpen(true);
   };
@@ -479,30 +489,66 @@ export function PartnerCardsHome({
 
           {!editing ? (
             <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5">
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#0F294A]">
-                <GitFork className="h-3.5 w-3.5" />
-                บัญชีสำหรับให้พาร์ทเนอร์เข้าสู่ระบบ
-              </p>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#0F294A]">
+                  <GitFork className="h-3.5 w-3.5" />
+                  บัญชีสำหรับให้พาร์ทเนอร์เข้าสู่ระบบ (ตั้งรหัสใหม่เองได้ภายหลัง)
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(
+                      `Username: ${username}\nPassword: ${password}`
+                    );
+                    setCopiedCreds(true);
+                    setTimeout(() => setCopiedCreds(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-[11px] font-medium text-slate-700 shadow-2xs ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+                >
+                  {copiedCreds ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      คัดลอกแล้ว
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      คัดลอกบัญชี
+                    </>
+                  )}
+                </button>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>Username *</Label>
+                  <Label>Username (รันอัตโนมัติ) *</Label>
                   <Input
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="เช่น partner_c"
+                    placeholder="เช่น cpe01"
                   />
                 </div>
                 <div>
-                  <Label>รหัสผ่านเริ่มต้น *</Label>
-                  <Input
-                    required
-                    minLength={6}
-                    type="text"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="อย่างน้อย 6 ตัวอักษร"
-                  />
+                  <Label>รหัสผ่านเริ่มต้น (สุ่มให้อัตโนมัติ) *</Label>
+                  <div className="flex gap-1.5">
+                    <Input
+                      required
+                      minLength={6}
+                      type="text"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="ตัวเลข 6 หลัก"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setPassword(generateEasyPassword())}
+                      title="สุ่มรหัสผ่านใหม่"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
