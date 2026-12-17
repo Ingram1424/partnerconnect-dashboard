@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-guard";
+import { encryptSecret } from "@/lib/crypto-field";
 import { recordAuditLog } from "@/lib/audit";
 
 const updateUserSchema = z.object({
@@ -57,7 +58,14 @@ export async function PATCH(
         ...(d.fullName !== undefined ? { fullName: d.fullName } : {}),
         ...(d.email !== undefined ? { email: d.email || null } : {}),
         ...(d.status !== undefined ? { status: d.status } : {}),
-        ...(passwordHash ? { passwordHash } : {}),
+        ...(passwordHash
+          ? {
+              passwordHash,
+              initialPasswordEnc: d.newPassword
+                ? encryptSecret(d.newPassword)
+                : null,
+            }
+          : {}),
       },
       select: {
         id: true,

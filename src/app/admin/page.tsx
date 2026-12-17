@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { toNumber } from "@/lib/format";
 import { getNextCpeUsername } from "@/lib/credentials";
+import { decryptSecret } from "@/lib/crypto-field";
 import { PartnerCardsHome } from "@/components/admin/partner-cards-home";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,14 @@ export const dynamic = "force-dynamic";
 export default async function AdminDashboardPage() {
   const partners = await prisma.partner.findMany({
     include: {
-      user: { select: { id: true, username: true, status: true } },
+      user: {
+        select: {
+          id: true,
+          username: true,
+          status: true,
+          initialPasswordEnc: true,
+        },
+      },
       parentPartner: { select: { id: true, partnerCode: true, fullName: true } },
       _count: {
         select: {
@@ -39,6 +47,7 @@ export default async function AdminDashboardPage() {
       id: p.id,
       userId: p.userId,
       username: p.user.username,
+      initialPassword: decryptSecret(p.user.initialPasswordEnc),
       partnerCode: p.partnerCode,
       fullName: p.fullName,
       avatarUrl: p.avatarUrl,

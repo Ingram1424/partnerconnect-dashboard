@@ -28,6 +28,7 @@ export interface PartnerCardItem {
   id: string;
   userId: string;
   username: string;
+  initialPassword: string | null;
   partnerCode: string;
   fullName: string;
   avatarUrl: string | null;
@@ -80,6 +81,7 @@ export function PartnerCardsHome({
   const [parentPartnerId, setParentPartnerId] = React.useState("");
   const [username, setUsername] = React.useState(suggestedUsername);
   const [password, setPassword] = React.useState("");
+  const [resetPasswordInput, setResetPasswordInput] = React.useState("");
   const [copiedCreds, setCopiedCreds] = React.useState(false);
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
 
@@ -124,6 +126,8 @@ export function PartnerCardsHome({
     setPhone(p.phone || "");
     setEmail(p.email || "");
     setParentPartnerId(p.parentPartnerId || "");
+    setResetPasswordInput("");
+    setCopiedCreds(false);
     setAvatarFile(null);
     setModalOpen(true);
   };
@@ -189,6 +193,13 @@ export function PartnerCardsHome({
       }
 
       const targetId = editing ? editing.id : data.partner?.id;
+      if (editing && resetPasswordInput.trim().length >= 6) {
+        await fetch(`/api/users/${editing.userId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newPassword: resetPasswordInput.trim() }),
+        });
+      }
       if (avatarFile && targetId) {
         const fd = new FormData();
         fd.append("file", avatarFile);
@@ -579,7 +590,83 @@ export function PartnerCardsHome({
                 </div>
               </div>
             </div>
-          ) : null}
+          ) : (
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#0F294A]">
+                  <GitFork className="h-3.5 w-3.5" />
+                  บัญชีเข้าสู่ระบบของพาร์ทเนอร์นี้
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const pwToCopy =
+                      resetPasswordInput.trim() ||
+                      editing.initialPassword ||
+                      "(ยังไม่ได้ตั้งรหัสใหม่)";
+                    await navigator.clipboard.writeText(
+                      `Username: ${editing.username}\nPassword: ${pwToCopy}`
+                    );
+                    setCopiedCreds(true);
+                    setTimeout(() => setCopiedCreds(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-[11px] font-medium text-slate-700 shadow-2xs ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+                >
+                  {copiedCreds ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      คัดลอกแล้ว
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      คัดลอกบัญชี
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <Label>Username</Label>
+                  <Input readOnly value={editing.username} className="bg-white/80 font-mono" />
+                </div>
+                <div>
+                  <Label>รหัสผ่านที่บันทึกไว้</Label>
+                  <Input
+                    readOnly
+                    value={
+                      editing.initialPassword ||
+                      "พาร์ทเนอร์เปลี่ยนเองแล้ว / สร้างก่อนอัปเดต"
+                    }
+                    className="bg-white/80 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label>ตั้ง / สุ่มรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)</Label>
+                <div className="flex gap-1.5">
+                  <Input
+                    minLength={6}
+                    type="text"
+                    value={resetPasswordInput}
+                    onChange={(e) => setResetPasswordInput(e.target.value)}
+                    placeholder="กรอกรหัสใหม่ หรือกดสุ่ม 6 หลัก"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setResetPasswordInput(generateEasyPassword())}
+                    title="สุ่มรหัสผ่าน 6 หลัก"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button

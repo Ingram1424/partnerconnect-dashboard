@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-guard";
 import { computePartnerLevel } from "@/lib/partner-tree";
 import { recordAuditLog } from "@/lib/audit";
+import { encryptSecret } from "@/lib/crypto-field";
 import { toNumber } from "@/lib/format";
 
 const createPartnerSchema = z.object({
@@ -160,6 +161,7 @@ export async function POST(req: Request) {
       data: {
         username: d.username,
         passwordHash,
+        initialPasswordEnc: encryptSecret(d.password),
         fullName: d.fullName,
         email: d.email || null,
         role: "PARTNER",
