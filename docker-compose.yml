@@ -1,0 +1,65 @@
+version: "3.9"
+
+# ==============================================================================
+# Chang Pround Engineering (CPE) - Partner Management Dashboard
+# Isolated Docker Compose stack (suitable for Coolify or self-hosted Docker)
+# - Dedicated PostgreSQL database (cpe_partner_db) isolated from other projects
+# - No public database port exposed; connected strictly via private network
+# - Persistent volumes for PostgreSQL data and uploaded attachments
+# ==============================================================================
+
+services:
+  cpe-partner-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cpe_partner_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_THIS_STRONG_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-cpe_partner_db}
+    volumes:
+      - cpe_partner_pgdata:/var/lib/postgresql/data
+    networks:
+      - cpe_partner_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cpe_partner_user} -d ${POSTGRES_DB:-cpe_partner_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cpe-partner-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      cpe-partner-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cpe_partner_user}:${POSTGRES_PASSWORD:-CHANGE_THIS_STRONG_PASSWORD}@cpe-partner-db:5432/${POSTGRES_DB:-cpe_partner_db}?schema=public
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_TRUST_HOST: "true"
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-https://partner.changpround.com}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://partner.changpround.com}
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+      ADMIN_DEFAULT_USERNAME: ${ADMIN_DEFAULT_USERNAME:-admin}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_DEFAULT_PASSWORD:-ChangeMe@CPE2026!}
+      ADMIN_DEFAULT_NAME: ${ADMIN_DEFAULT_NAME:-ผู้ดูแลระบบ Chang Pround Engineering}
+      ADMIN_DEFAULT_EMAIL: ${ADMIN_DEFAULT_EMAIL:-admin@changpround.com}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    volumes:
+      - cpe_partner_uploads:/app/uploads
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    networks:
+      - cpe_partner_net
+
+volumes:
+  cpe_partner_pgdata:
+    name: cpe_partner_pgdata
+  cpe_partner_uploads:
+    name: cpe_partner_uploads
+
+networks:
+  cpe_partner_net:
+    driver: bridge

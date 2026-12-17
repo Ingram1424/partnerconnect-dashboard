@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  PARTNER
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum LocationType {
+  CONDOMINIUM
+  HOUSE
+  HOSPITAL
+  OFFICE_BUILDING
+  HOTEL
+  FACTORY
+  OTHER
+}
+
+enum ProjectStatus {
+  REFERRED
+  SITE_SURVEY
+  QUOTED
+  PENDING_APPROVAL
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum CommissionType {
+  DIRECT
+  NETWORK
+}
+
+enum CommissionCalcMethod {
+  FIXED
+  PERCENTAGE
+}
+
+enum CommissionStatus {
+  PENDING_APPROVAL
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  CHEQUE
+  OTHER
+}
+
+enum AttachmentEntityType {
+  PROJECT
+  PAYMENT
+  LOCATION
+  PARTNER
+}
+
+model User {
+  id                 String        @id @default(cuid())
+  username           String        @unique
+  passwordHash       String        @map("password_hash")
+  fullName           String        @map("full_name")
+  email              String?
+  role               UserRole      @default(PARTNER)
+  status             AccountStatus @default(ACTIVE)
+  mustChangePassword Boolean       @default(false) @map("must_change_password")
+  lastLoginAt        DateTime?     @map("last_login_at")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  partner          Partner?
+  recordedPayments Payment[]    @relation("RecordedPayments")
+  uploadedFiles    Attachment[] @relation("UploadedAttachments")
+  auditLogs        AuditLog[]   @relation("ActorAuditLogs")
+
+  @@map("users")
+}
+
+model Partner {
+  id              String        @id @default(cuid())
+  partnerCode     String        @unique @map("partner_code")
+  userId          String        @unique @map("user_id")
+  fullName        String        @map("full_name")
+  avatarUrl       String?       @map("avatar_url")
+  company         String?
+  position        String?
+  partnerTier     String        @default("พาร์ทเนอร์หลัก") @map("partner_tier")
+  level           Int           @default(1)
+  phone           String?
+  email           String?
+  joinedAt        DateTime      @default(now()) @map("joined_at")
+  parentPartnerId String?       @map("parent_partner_id")
+  notes           String?
+  status          AccountStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user              User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentPartner     Partner?                  @relation("PartnerHierarchy", fields: [parentPartnerId], references: [id], onDelete: SetNull)
+  subPartners       Partner[]                 @relation("PartnerHierarchy")
+  referredLocations Location[]                @relation("PartnerReferredLocations")
+  referredProjects  Project[]                 @relation("PartnerReferredProjects")
+  commissions       ProjectCommission[]
+  payments          Payment[]
+  viewerPermissions PartnerAccessPermission[] @relation("ViewerPartnerPermissions")
+  targetPermissions PartnerAccessPermission[] @relation("TargetPartnerPermissions")
+
+  @@index([parentPartnerId])
+  @@index([status])
+  @@map("partners")
+}
+
+model Location {
+  id                  String       @id @default(cuid())
+  name                String
+  type                LocationType @default(OTHER)
+  address             String?
+  province            String?
+  contactName         String?      @map("contact_name")
+  contactPhone        String?      @map("contact_phone")
+  notes               String?
+  referredByPartnerId String       @map("referred_by_partner_id")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  referredByPartner Partner        @relation("PartnerReferredLocations", fields: [referredByPartnerId], references: [id], onDelete: Restrict)
+  areas             LocationArea[]
+  projects          Project[]
+
+  @@index([referredByPartnerId])
+  @@index([type])
+  @@map("locations")
+}
+
+model LocationArea {
+  id         String   @id @default(cuid())
+  locationId String   @map("location_id")
+  building   String?
+  floor      String?
+  zone       String?
+  label      String
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  location Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  projects Project[]
+
+  @@index([locationId])
+  @@map("location_areas")
+}
+
+model Project {
+  id                  String        @id @default(cuid())
+  projectCode         String        @unique @map("project_code")
+  title               String
+  description         String?
+  locationId          String        @map("location_id")
+  locationAreaId      String?       @map("location_area_id")
+  referredByPartnerId String        @map("referred_by_partner_id")
+  projectValue        Decimal       @default(0) @map("project_value") @db.Decimal(14, 2)
+  startDate           DateTime?     @map("start_date")
+  endDate             DateTime?     @map("end_date")
+  status              ProjectStatus @default(REFERRED)
+  notes               String?
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  location          Location            @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  locationArea      LocationArea?       @relation(fields: [locationAreaId], references: [id], onDelete: SetNull)
+  referredByPartner Partner             @relation("PartnerReferredProjects", fields: [referredByPartnerId], references: [id], onDelete: Restrict)
+  commissions       ProjectCommission[]
+  attachments       Attachment[]
+
+  @@index([locationId])
+  @@index([locationAreaId])
+  @@index([referredByPartnerId])
+  @@index([status])
+  @@map("projects")
+}
+
+model ProjectCommission {
+  id             String               @id @default(cuid())
+  projectId      String               @map("project_id")
+  partnerId      String               @map("partner_id")
+  commissionType CommissionType       @default(DIRECT) @map("commission_type")
+  calcMethod     CommissionCalcMethod @default(FIXED) @map("calc_method")
+  ratePercent    Decimal?             @map("rate_percent") @db.Decimal(6, 2)
+  amount         Decimal              @default(0) @db.Decimal(14, 2)
+  paidAmount     Decimal              @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  status         CommissionStatus     @default(PENDING_APPROVAL)
+  notes          String?
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partner     Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+
+  @@index([projectId])
+  @@index([partnerId])
+  @@index([status])
+  @@map("project_commissions")
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  paymentCode      String        @unique @map("payment_code")
+  partnerId        String        @map("partner_id")
+  totalAmount      Decimal       @map("total_amount") @db.Decimal(14, 2)
+  paidAt           DateTime      @default(now()) @map("paid_at")
+  method           PaymentMethod @default(BANK_TRANSFER)
+  referenceNo      String?       @map("reference_no")
+  notes            String?
+  recordedByUserId String        @map("recorded_by_user_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  partner        Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  recordedByUser User                @relation("RecordedPayments", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  allocations    PaymentAllocation[]
+  attachments    Attachment[]
+
+  @@index([partnerId])
+  @@index([paidAt])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id           String   @id @default(cuid())
+  paymentId    String   @map("payment_id")
+  commissionId String   @map("commission_id")
+  amount       Decimal  @db.Decimal(14, 2)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  payment    Payment           @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  commission ProjectCommission @relation(fields: [commissionId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([commissionId])
+  @@map("payment_allocations")
+}
+
+model PartnerAccessPermission {
+  id                String   @id @default(cuid())
+  viewerPartnerId   String   @map("viewer_partner_id")
+  targetPartnerId   String   @map("target_partner_id")
+  canViewLocations  Boolean  @default(true) @map("can_view_locations")
+  canViewProjects   Boolean  @default(true) @map("can_view_projects")
+  canViewFinancials Boolean  @default(false) @map("can_view_financials")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  viewerPartner Partner @relation("ViewerPartnerPermissions", fields: [viewerPartnerId], references: [id], onDelete: Cascade)
+  targetPartner Partner @relation("TargetPartnerPermissions", fields: [targetPartnerId], references: [id], onDelete: Cascade)
+
+  @@unique([viewerPartnerId, targetPartnerId])
+  @@map("partner_access_permissions")
+}
+
+model Attachment {
+  id               String               @id @default(cuid())
+  entityType       AttachmentEntityType @map("entity_type")
+  entityId         String               @map("entity_id")
+  projectId        String?              @map("project_id")
+  paymentId        String?              @map("payment_id")
+  fileName         String               @map("file_name")
+  storedName       String               @map("stored_name")
+  mimeType         String               @map("mime_type")
+  fileSize         Int                  @map("file_size")
+  uploadedByUserId String               @map("uploaded_by_user_id")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  project        Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  payment        Payment? @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  uploadedByUser User     @relation("UploadedAttachments", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([projectId])
+  @@index([paymentId])
+  @@map("attachments")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?  @map("actor_user_id")
+  actorName   String   @map("actor_name")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  summary     String
+  beforeData  Json?    @map("before_data")
+  afterData   Json?    @map("after_data")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actorUser User? @relation("ActorAuditLogs", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model CompanySetting {
+  id               Int      @id @default(1)
+  companyName      String   @default("Chang Pround Engineering") @map("company_name")
+  companyShortName String   @default("CPE") @map("company_short_name")
+  logoUrl          String?  @map("logo_url")
+  portalName       String   @default("PartnerConnect") @map("portal_name")
+  portalLogoUrl    String?  @map("portal_logo_url")
+  primaryColor     String   @default("#0F294A") @map("primary_color")
+  accentColor      String   @default("#2563EB") @map("accent_color")
+  contactPhone     String?  @map("contact_phone")
+  contactEmail     String?  @map("contact_email")
+  address          String?
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("company_settings")
+}
