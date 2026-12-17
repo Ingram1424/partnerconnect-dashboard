@@ -170,13 +170,16 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { error, user } = await requireAdminApi();
   if (error || !user) return error;
 
   const { id } = await context.params;
+  const { searchParams } = new URL(req.url);
+  const force = searchParams.get("force") === "true";
+
   const partner = await prisma.partner.findUnique({
     where: { id },
     include: {
@@ -203,7 +206,7 @@ export async function DELETE(
     partner._count.payments > 0 ||
     partner._count.subPartners > 0;
 
-  if (hasLinkedData) {
+  if (hasLinkedData && !force) {
     return NextResponse.json(
       {
         error:
@@ -213,7 +216,52 @@ export async function DELETE(
     );
   }
 
-  await prisma.user.delete({ where: { id: partner.userId } });
+  await prisma.$transaction(async (tx) => {
+    // Detach sub-partners if any
+    await tx.partner.updateMany({
+      where: { parentPartnerId: id },
+      data: { parentPartnerId: null, level: 1 },
+    });
+
+    // Collect partner's projects & payments
+    const partnerProjects = await tx.project.findMany({
+      where: { referredByPartnerId: id },
+      select: { id: true },
+    });
+    const projectIds = partnerProjects.map((p) => p.id);
+
+    const partnerCommissions = await tx.projectCommission.findMany({
+      where: {
+        OR: [
+          { partnerId: id },
+          ...(projectIds.length > 0 ? [{ projectId: { in: projectIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    const commissionIds = partnerCommissions.map((c) => c.id);
+
+    if (commissionIds.length > 0) {
+      await tx.paymentAllocation.deleteMany({
+        where: { commissionId: { in: commissionIds } },
+      });
+    }
+
+    await tx.payment.deleteMany({ where: { partnerId: id } });
+
+    if (commissionIds.length > 0) {
+      await tx.projectCommission.deleteMany({
+        where: { id: { in: commissionIds } },
+      });
+    }
+
+    if (projectIds.length > 0) {
+      await tx.project.deleteMany({ where: { id: { in: projectIds } } });
+    }
+
+    await tx.location.deleteMany({ where: { referredByPartnerId: id } });
+    await tx.user.delete({ where: { id: partner.userId } });
+  });
 
   await recordAuditLog({
     actorUserId: user.id,
@@ -221,7 +269,7 @@ export async function DELETE(
     action: "DELETE_PARTNER",
     entityType: "PARTNER",
     entityId: id,
-    summary: `ลบพาร์ทเนอร์ ${partner.partnerCode} (${partner.fullName})`,
+    summary: `ลบพาร์ทเนอร์ ${partner.partnerCode} (${partner.fullName})${force ? " พร้อมข้อมูลที่เกี่ยวข้อง" : ""}`,
   });
 
   return NextResponse.json({ success: true });

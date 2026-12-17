@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   Share2,
+  Trash2,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -214,6 +215,22 @@ export function PartnerCardsHome({
     setTimeout(() => setCopiedId(null), 2200);
   };
 
+  const handleDeletePartner = async (p: PartnerCardItem) => {
+    const ok = window.confirm(
+      `ยืนยันการลบพาร์ทเนอร์ "${p.fullName}" (${p.partnerCode}) และข้อมูลสถานที่/โครงการ/ส่วนแบ่งที่ผูกอยู่ทั้งหมด?\n\nการลบนี้ไม่สามารถย้อนกลับได้`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/partners/${p.id}?force=true`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      window.alert(d.error || "ลบพาร์ทเนอร์ไม่สำเร็จ");
+      return;
+    }
+    router.refresh();
+  };
+
   return (
     <div className="space-y-6">
       {/* Clean Header with Search + Add Button */}
@@ -267,15 +284,25 @@ export function PartnerCardsHome({
               {/* Subtle Executive Cover Strip */}
               <div className="h-14 bg-gradient-to-r from-[#0B1E38] via-[#12325B] to-[#1E4E8C]" />
 
-              {/* Edit shortcut top-right */}
-              <button
-                type="button"
-                onClick={() => openEdit(p)}
-                title="แก้ไขข้อมูลพาร์ทเนอร์"
-                className="absolute right-3 top-3 rounded-lg bg-white/15 p-1.5 text-white/90 backdrop-blur-xs transition hover:bg-white/25 hover:text-white cursor-pointer"
-              >
-                <Edit2 className="h-3.5 w-3.5" />
-              </button>
+              {/* Edit & Delete shortcuts top-right */}
+              <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openEdit(p)}
+                  title="แก้ไขข้อมูลพาร์ทเนอร์"
+                  className="rounded-lg bg-white/15 p-1.5 text-white/90 backdrop-blur-xs transition hover:bg-white/25 hover:text-white cursor-pointer"
+                >
+                  <Edit2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeletePartner(p)}
+                  title="ลบพาร์ทเนอร์นี้"
+                  className="rounded-lg bg-rose-500/25 p-1.5 text-rose-100 backdrop-blur-xs transition hover:bg-rose-600 hover:text-white cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
 
               <div className="flex flex-1 flex-col px-5 pb-5">
                 {/* Profile Photo (clickable to upload) */}
