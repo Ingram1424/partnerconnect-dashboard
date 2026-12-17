@@ -64,6 +64,15 @@ async function seedProductionEssentials() {
     return admin;
   }
 
+  if (process.env.FORCE_RESET_ADMIN === "true") {
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    await prisma.user.update({
+      where: { id: existingAdmin.id },
+      data: { passwordHash },
+    });
+    console.log(`Reset password for admin user: ${existingAdmin.username}`);
+  }
+
   console.log(`Admin user already exists: ${existingAdmin.username}`);
   return existingAdmin;
 }
@@ -126,8 +135,8 @@ async function seedDemoData(adminUserId: string) {
 
   // Level 1 Partners
   const partnerA = await createPartner({
-    username: "partner",
-    partnerCode: "CPE-P001",
+    username: "pt1",
+    partnerCode: "PTN-001",
     fullName: "สมชาย วัฒนากุล",
     company: "บริษัท สยามพร็อพเพอร์ตี้ แมนเนจเมนท์ จำกัด",
     position: "ผู้อำนวยการฝ่ายบริหารอาคาร",
