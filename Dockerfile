@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # 2. Lightweight migration & seed tools (cached forever)
 FROM base AS tools
 RUN --mount=type=cache,target=/root/.npm \
-    npm --prefix /opt/tools install --no-save prisma@6.5.0 tsx@4.19.3
+    npm --prefix /opt/tools install --no-save prisma@6.5.0 tsx@4.19.3 bcryptjs@2.4.3
 
 # 3. Build application
 FROM base AS builder
