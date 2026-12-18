@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-guard";
-import { getCompanySettings } from "@/lib/settings";
+import {
+  getCompanySettings,
+  invalidateCompanySettingsCache,
+} from "@/lib/settings";
 import { recordAuditLog } from "@/lib/audit";
 
 const updateSettingsSchema = z.object({
@@ -71,6 +74,8 @@ export async function PATCH(req: Request) {
       address: parsed.data.address || null,
     },
   });
+
+  invalidateCompanySettingsCache();
 
   await recordAuditLog({
     actorUserId: user.id,

@@ -7,36 +7,39 @@ import { PartnerCardsHome } from "@/components/admin/partner-cards-home";
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  const partners = await prisma.partner.findMany({
-    include: {
-      user: {
-        select: {
-          id: true,
-          username: true,
-          status: true,
-          initialPasswordEnc: true,
+  const [partners, suggestedUsername] = await Promise.all([
+    prisma.partner.findMany({
+      include: {
+        user: {
+          select: {
+            id: true,
+            username: true,
+            status: true,
+            initialPasswordEnc: true,
+          },
         },
-      },
-      parentPartner: { select: { id: true, partnerCode: true, fullName: true } },
-      subPartners: {
-        select: { id: true, partnerCode: true, fullName: true, level: true },
-        orderBy: { partnerCode: "asc" },
-      },
-      _count: {
-        select: {
-          referredLocations: true,
-          referredProjects: true,
-          subPartners: true,
+        parentPartner: { select: { id: true, partnerCode: true, fullName: true } },
+        subPartners: {
+          select: { id: true, partnerCode: true, fullName: true, level: true },
+          orderBy: { partnerCode: "asc" },
         },
+        _count: {
+          select: {
+            referredLocations: true,
+            referredProjects: true,
+            subPartners: true,
+          },
+        },
+        referredProjects: {
+          where: { status: { not: "CANCELLED" } },
+          select: { projectValue: true },
+        },
+        commissions: { select: { amount: true, paidAmount: true } },
       },
-      referredProjects: {
-        where: { status: { not: "CANCELLED" } },
-        select: { projectValue: true },
-      },
-      commissions: { select: { amount: true, paidAmount: true } },
-    },
-    orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
-  });
+      orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
+    }),
+    getNextCpeUsername(),
+  ]);
 
   const cards = partners.map((p) => {
     const totalProjectValue = p.referredProjects.reduce(
@@ -83,7 +86,6 @@ export default async function AdminDashboardPage() {
     }
   }
   const suggestedCode = `PTN-${String(maxCodeNum + 1).padStart(3, "0")}`;
-  const suggestedUsername = await getNextCpeUsername();
 
   return (
     <PartnerCardsHome
