@@ -18,6 +18,10 @@ export default async function AdminDashboardPage() {
         },
       },
       parentPartner: { select: { id: true, partnerCode: true, fullName: true } },
+      subPartners: {
+        select: { id: true, partnerCode: true, fullName: true, level: true },
+        orderBy: { partnerCode: "asc" },
+      },
       _count: {
         select: {
           referredLocations: true,
@@ -59,6 +63,7 @@ export default async function AdminDashboardPage() {
       email: p.email,
       parentPartnerId: p.parentPartnerId,
       parentPartner: p.parentPartner,
+      subPartners: p.subPartners,
       status: p.status,
       locationsCount: p._count.referredLocations,
       projectsCount: p._count.referredProjects,
@@ -68,7 +73,16 @@ export default async function AdminDashboardPage() {
     };
   });
 
-  const suggestedCode = `PTN-${String(partners.length + 1).padStart(3, "0")}`;
+  // Compute next unique PTN-XXX code
+  let maxCodeNum = 0;
+  for (const p of partners) {
+    const m = /(\d+)$/.exec(p.partnerCode);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxCodeNum) maxCodeNum = n;
+    }
+  }
+  const suggestedCode = `PTN-${String(maxCodeNum + 1).padStart(3, "0")}`;
   const suggestedUsername = await getNextCpeUsername();
 
   return (
