@@ -2,9 +2,22 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Building2, ChevronDown, ExternalLink, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  GitFork,
+  RefreshCw,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 
 export interface NetworkPartnerNodeData {
   id: string;
@@ -30,13 +43,18 @@ export function PartnerNetworkTree({
   showRootCompany = true,
   isAdmin = false,
   showFinancials = false,
+  suggestedCode = "PTN-001",
+  suggestedUsername = "cpe01",
 }: {
   partners: NetworkPartnerNodeData[];
   companyName?: string;
   showRootCompany?: boolean;
   isAdmin?: boolean;
   showFinancials?: boolean;
+  suggestedCode?: string;
+  suggestedUsername?: string;
 }) {
+  const router = useRouter();
   const level1 = React.useMemo(
     () => partners.filter((p) => !p.parentPartnerId || p.level === 1),
     [partners]
@@ -46,8 +64,63 @@ export function PartnerNetworkTree({
     level1[0]?.id ?? null
   );
 
+  // Inline Add Sub-Partner Modal
+  const [addSubOpen, setAddSubOpen] = React.useState(false);
+  const [subName, setSubName] = React.useState("");
+  const [subPhone, setSubPhone] = React.useState("");
+  const [subEmail, setSubEmail] = React.useState("");
+  const [subPosition, setSubPosition] = React.useState("");
+  const [subCode, setSubCode] = React.useState(suggestedCode);
+  const [subUsername, setSubUsername] = React.useState(suggestedUsername);
+  const [subPassword, setSubPassword] = React.useState("");
+  const [subError, setSubError] = React.useState<string | null>(null);
+  const [savingSub, setSavingSub] = React.useState(false);
+  const [copiedCreds, setCopiedCreds] = React.useState(false);
+
   const selectedPartner =
     partners.find((p) => p.id === selectedId) ?? null;
+
+  const openAddSub = () => {
+    setSubName("");
+    setSubPhone("");
+    setSubEmail("");
+    setSubPosition("");
+    setSubCode(suggestedCode);
+    setSubUsername(suggestedUsername);
+    setSubPassword(String(Math.floor(100000 + Math.random() * 900000)));
+    setSubError(null);
+    setCopiedCreds(false);
+    setAddSubOpen(true);
+  };
+
+  const handleCreateSub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPartner) return;
+    setSubError(null);
+    setSavingSub(true);
+    const res = await fetch("/api/partners", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        partnerCode: subCode,
+        fullName: subName,
+        phone: subPhone || null,
+        email: subEmail || "",
+        position: subPosition || null,
+        parentPartnerId: selectedPartner.id,
+        username: subUsername,
+        password: subPassword,
+      }),
+    });
+    const data = await res.json();
+    setSavingSub(false);
+    if (!res.ok) {
+      setSubError(data.error || "เพิ่มพาร์ทเนอร์ย่อยไม่สำเร็จ");
+      return;
+    }
+    setAddSubOpen(false);
+    router.refresh();
+  };
 
   const directChildren = React.useMemo(
     () =>
@@ -172,12 +245,18 @@ export function PartnerNetworkTree({
                 </p>
               </div>
               {isAdmin ? (
-                <Link href={`/partner?previewPartnerId=${selectedPartner.id}`}>
-                  <Button size="sm" variant="outline">
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    เปิดผังงานของ {selectedPartner.fullName}
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={openAddSub} className="rounded-xl">
+                    <UserPlus className="h-3.5 w-3.5" />
+                    เพิ่มพาร์ทเนอร์ย่อยใต้คนนี้
                   </Button>
-                </Link>
+                  <Link href={`/partner?previewPartnerId=${selectedPartner.id}`}>
+                    <Button size="sm" variant="outline" className="rounded-xl">
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      เปิดผังงาน
+                    </Button>
+                  </Link>
+                </div>
               ) : null}
             </div>
 
@@ -243,6 +322,158 @@ export function PartnerNetworkTree({
             )}
           </div>
         </div>
+      ) : null}
+
+      {/* Inline Add Sub-Partner Modal */}
+      {isAdmin && selectedPartner ? (
+        <Modal
+          open={addSubOpen}
+          onClose={() => setAddSubOpen(false)}
+          title="เพิ่มพาร์ทเนอร์ย่อย (ลูกทีม)"
+          maxWidthClass="max-w-md"
+        >
+          <form onSubmit={handleCreateSub} className="space-y-4">
+            {subError ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {subError}
+              </div>
+            ) : null}
+
+            <div className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-[#0F294A]">
+              <GitFork className="h-4 w-4 shrink-0 text-blue-600" />
+              <span>
+                ภายใต้ต้นสาย:{" "}
+                <strong>
+                  {selectedPartner.fullName} ({selectedPartner.partnerCode})
+                </strong>
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#0F294A]">
+                  บัญชีเข้าใช้งาน (อัตโนมัติ)
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(
+                      `Username: ${subUsername}\nPassword: ${subPassword}`
+                    );
+                    setCopiedCreds(true);
+                    setTimeout(() => setCopiedCreds(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 cursor-pointer"
+                >
+                  {copiedCreds ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      คัดลอกแล้ว
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      คัดลอกบัญชี
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <Label>Username *</Label>
+                  <Input
+                    required
+                    value={subUsername}
+                    onChange={(e) => setSubUsername(e.target.value)}
+                    className="bg-white font-mono font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label>รหัสผ่าน 6 หลัก *</Label>
+                  <div className="flex gap-1">
+                    <Input
+                      required
+                      minLength={6}
+                      value={subPassword}
+                      onChange={(e) => setSubPassword(e.target.value)}
+                      className="bg-white font-mono font-semibold"
+                    />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      className="bg-white"
+                      onClick={() =>
+                        setSubPassword(
+                          String(Math.floor(100000 + Math.random() * 900000))
+                        )
+                      }
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <Label>ชื่อ–นามสกุล *</Label>
+                <Input
+                  required
+                  autoFocus
+                  value={subName}
+                  onChange={(e) => setSubName(e.target.value)}
+                  placeholder="กรอกชื่อพาร์ทเนอร์ย่อย"
+                />
+              </div>
+              <div>
+                <Label>เบอร์โทรศัพท์</Label>
+                <Input
+                  value={subPhone}
+                  onChange={(e) => setSubPhone(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>อีเมล</Label>
+                <Input
+                  type="email"
+                  value={subEmail}
+                  onChange={(e) => setSubEmail(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>ตำแหน่ง</Label>
+                <Input
+                  value={subPosition}
+                  onChange={(e) => setSubPosition(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>รหัสพาร์ทเนอร์</Label>
+                <Input
+                  required
+                  value={subCode}
+                  onChange={(e) => setSubCode(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddSubOpen(false)}
+              >
+                ยกเลิก
+              </Button>
+              <Button type="submit" disabled={savingSub}>
+                {savingSub ? "กำลังบันทึก..." : "สร้างพาร์ทเนอร์ย่อย"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       ) : null}
     </div>
   );
