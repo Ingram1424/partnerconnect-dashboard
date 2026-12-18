@@ -32,7 +32,7 @@ export const PROJECT_STATUS_COLORS: Record<ProjectStatus, string> = {
   REFERRED: "bg-sky-100 text-sky-800 border-sky-200",
   SITE_SURVEY: "bg-indigo-100 text-indigo-800 border-indigo-200",
   QUOTED: "bg-violet-100 text-violet-800 border-violet-200",
-  PENDING_APPROVAL: "bg-amber-100 text-amber-800 border-amber-200",
+  PENDING_APPROVAL: "bg-amber-50 text-amber-800 border-amber-300",
   IN_PROGRESS: "bg-blue-100 text-blue-800 border-blue-200",
   COMPLETED: "bg-emerald-100 text-emerald-800 border-emerald-200",
   CANCELLED: "bg-rose-100 text-rose-800 border-rose-200",
@@ -47,7 +47,7 @@ export const COMMISSION_STATUS_LABELS: Record<CommissionStatus, string> = {
 
 export const COMMISSION_STATUS_COLORS: Record<CommissionStatus, string> = {
   PENDING_APPROVAL: "bg-slate-100 text-slate-700 border-slate-200",
-  UNPAID: "bg-amber-100 text-amber-800 border-amber-200",
+  UNPAID: "bg-amber-50 text-amber-800 border-amber-300",
   PARTIALLY_PAID: "bg-blue-100 text-blue-800 border-blue-200",
   PAID: "bg-emerald-100 text-emerald-800 border-emerald-200",
 };

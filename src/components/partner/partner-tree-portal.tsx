@@ -502,16 +502,16 @@ export function PartnerTreePortal({
 
   return (
     <div className="space-y-6">
-      {/* Clean 2-Tab Navigation */}
-      <div className="flex justify-center">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+      {/* Sticky Top Menu Bar (Stays accessible while scrolling long tables!) */}
+      <div className="sticky top-[68px] z-20 flex flex-col items-center gap-2 py-1">
+        <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md shadow-slate-900/5 backdrop-blur-md">
           <button
             type="button"
             onClick={() => setActiveTab("tree")}
-            className={`inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer ${
               activeTab === "tree"
                 ? "bg-[var(--brand-primary)] text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
             <FolderKanban className="h-4 w-4" />
@@ -520,15 +520,39 @@ export function PartnerTreePortal({
           <button
             type="button"
             onClick={() => setActiveTab("network")}
-            className={`inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer ${
               activeTab === "network"
                 ? "bg-[var(--brand-primary)] text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
             <GitFork className="h-4 w-4" />
             เครือข่ายของฉัน ({directSubPartners.length})
           </button>
+
+          {/* Quick Location Switcher inside Sticky Bar when in Tree tab */}
+          {activeTab === "tree" && locations.length > 0 ? (
+            <div className="hidden items-center gap-1 border-l border-slate-200 pl-2 sm:flex">
+              {locations.map((loc) => {
+                const active = loc.id === selectedLocId;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => setSelectedLocId(loc.id)}
+                    className={`max-w-[140px] truncate rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      active
+                        ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
+                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    }`}
+                    title={loc.name}
+                  >
+                    {loc.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -785,9 +809,9 @@ export function PartnerTreePortal({
             </div>
           )}
 
-          {/* LEVEL 2: Projects List of the Clicked Location */}
+          {/* LEVEL 2: Projects List of the Clicked Location (Wider table, compact numeric columns) */}
           {selectedLocation ? (
-            <div className="flex w-full max-w-4xl flex-col items-center">
+            <div className="flex w-full max-w-6xl flex-col items-center">
               <div className="flex flex-col items-center">
                 <div className="h-7 w-0.5 bg-[#0F294A]" />
                 <div className="h-2.5 w-2.5 rounded-full bg-blue-600 ring-4 ring-blue-100" />
@@ -853,14 +877,16 @@ export function PartnerTreePortal({
                     <table className="w-full text-left text-sm">
                       <thead className="border-b border-slate-100 bg-slate-50/60 text-xs font-semibold text-slate-500">
                         <tr>
-                          <th className="px-6 py-3">ชื่องาน / โปรเจค</th>
-                          <th className="px-5 py-3">สถานะ</th>
-                          <th className="px-5 py-3 text-right">มูลค่างาน</th>
-                          <th className="px-6 py-3 text-right">
+                          <th className="min-w-[260px] px-6 py-3">ชื่องาน / โปรเจค</th>
+                          <th className="w-32 px-3 py-3">สถานะ</th>
+                          <th className="w-28 whitespace-nowrap px-3 py-3 text-right">
+                            มูลค่างาน
+                          </th>
+                          <th className="w-36 whitespace-nowrap px-4 py-3 text-right">
                             ส่วนแบ่งการตลาด
                           </th>
                           {canEdit ? (
-                            <th className="px-4 py-3 text-right">จัดการ</th>
+                            <th className="w-24 px-3 py-3 text-right">จัดการ</th>
                           ) : null}
                         </tr>
                       </thead>
@@ -870,7 +896,7 @@ export function PartnerTreePortal({
                             key={prj.id}
                             className="transition-colors hover:bg-blue-50/30"
                           >
-                            <td className="px-6 py-4">
+                            <td className="px-6 py-3.5">
                               <p className="font-semibold text-slate-900">
                                 {prj.title}
                               </p>
@@ -881,17 +907,17 @@ export function PartnerTreePortal({
                                 </span>
                               </p>
                             </td>
-                            <td className="px-5 py-4">
+                            <td className="px-3 py-3.5">
                               <Badge className={PROJECT_STATUS_COLORS[prj.status]}>
                                 {PROJECT_STATUS_LABELS[prj.status]}
                               </Badge>
                             </td>
-                            <td className="px-5 py-4 text-right font-semibold text-slate-900">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-semibold text-slate-900 tabular-nums">
                               {formatCurrency(prj.projectValue, {
                                 withSymbol: true,
                               })}
                             </td>
-                            <td className="px-6 py-4 text-right">
+                            <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums">
                               <span className="inline-block rounded-lg bg-blue-50 px-2.5 py-1 font-bold text-blue-700">
                                 {formatCurrency(prj.myCommission, {
                                   withSymbol: true,
@@ -899,7 +925,7 @@ export function PartnerTreePortal({
                               </span>
                             </td>
                             {canEdit ? (
-                              <td className="px-4 py-4 text-right">
+                              <td className="px-3 py-3.5 text-right">
                                 <div className="flex justify-end gap-1">
                                   <Button
                                     size="sm"
@@ -928,12 +954,12 @@ export function PartnerTreePortal({
                           <td colSpan={2} className="px-6 py-4 text-slate-900">
                             รวมทั้งหมด ({selectedLocation.name})
                           </td>
-                          <td className="px-5 py-4 text-right text-base text-[#0F294A]">
+                          <td className="whitespace-nowrap px-3 py-4 text-right text-base text-[#0F294A] tabular-nums">
                             {formatCurrency(selectedLocation.totalValue, {
                               withSymbol: true,
                             })}
                           </td>
-                          <td className="px-6 py-4 text-right text-base text-blue-700">
+                          <td className="whitespace-nowrap px-4 py-4 text-right text-base text-blue-700 tabular-nums">
                             {formatCurrency(selectedLocation.totalCommission, {
                               withSymbol: true,
                             })}
