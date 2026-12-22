@@ -12,7 +12,13 @@ export default async function AdminReportsPage() {
           where: { status: { not: "CANCELLED" } },
           select: { projectValue: true },
         },
-        commissions: { select: { amount: true, paidAmount: true } },
+        commissions: {
+          where: {
+            status: { not: "CANCELLED" },
+            project: { status: { not: "CANCELLED" } },
+          },
+          select: { amount: true, paidAmount: true },
+        },
         _count: { select: { referredLocations: true, subPartners: true } },
       },
       orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
@@ -22,6 +28,10 @@ export default async function AdminReportsPage() {
       select: { projectValue: true },
     }),
     prisma.projectCommission.findMany({
+      where: {
+        status: { not: "CANCELLED" },
+        project: { status: { not: "CANCELLED" } },
+      },
       select: { amount: true, paidAmount: true, commissionType: true },
     }),
     prisma.payment.count(),

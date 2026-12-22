@@ -24,7 +24,13 @@ interface UserRow {
   partnerCode: string | null;
 }
 
-export function UsersClient({ initialUsers }: { initialUsers: UserRow[] }) {
+export function UsersClient({
+  currentUserId,
+  initialUsers,
+}: {
+  currentUserId: string;
+  initialUsers: UserRow[];
+}) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [username, setUsername] = React.useState("");
@@ -114,17 +120,17 @@ export function UsersClient({ initialUsers }: { initialUsers: UserRow[] }) {
         </Button>
       </div>
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="px-4 py-3">Username / ชื่อ</th>
-                  <th className="px-4 py-3">บทบาท</th>
-                  <th className="px-4 py-3">เข้าสู่ระบบล่าสุด</th>
-                  <th className="px-4 py-3 text-center">สถานะ</th>
-                  <th className="px-4 py-3 text-right">จัดการ</th>
+                  <th className="whitespace-nowrap px-4 py-3">Username / ชื่อ</th>
+                  <th className="whitespace-nowrap px-4 py-3">บทบาท</th>
+                  <th className="whitespace-nowrap px-4 py-3">เข้าสู่ระบบล่าสุด</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-center">สถานะ</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -170,23 +176,29 @@ export function UsersClient({ initialUsers }: { initialUsers: UserRow[] }) {
                           <KeyRound className="h-3.5 w-3.5" />
                           รีเซ็ตรหัส
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleToggle(u)}
-                        >
-                          {u.status === "ACTIVE" ? (
-                            <>
-                              <UserX className="h-3.5 w-3.5 text-rose-600" />
-                              ระงับ
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-                              เปิดใช้งาน
-                            </>
-                          )}
-                        </Button>
+                        {u.id === currentUserId ? (
+                          <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-500">
+                            บัญชีของคุณ
+                          </span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleToggle(u)}
+                          >
+                            {u.status === "ACTIVE" ? (
+                              <>
+                                <UserX className="h-3.5 w-3.5 text-rose-600" />
+                                ระงับ
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                                เปิดใช้งาน
+                              </>
+                            )}
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

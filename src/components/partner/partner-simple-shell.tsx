@@ -46,9 +46,19 @@ export function PartnerSimpleShell({
   const [pwOpen, setPwOpen] = React.useState(false);
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
   const [pwError, setPwError] = React.useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = React.useState(false);
   const [pwLoading, setPwLoading] = React.useState(false);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
+    await signOut({ callbackUrl: "/login" });
+  };
 
   const handleCopyShareLink = async () => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -61,6 +71,10 @@ export function PartnerSimpleShell({
     e.preventDefault();
     setPwError(null);
     setPwSuccess(false);
+    if (newPassword !== confirmPassword) {
+      setPwError("รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน");
+      return;
+    }
     setPwLoading(true);
     try {
       const res = await fetch("/api/account/password", {
@@ -75,6 +89,7 @@ export function PartnerSimpleShell({
         setPwSuccess(true);
         setCurrentPassword("");
         setNewPassword("");
+        setConfirmPassword("");
       }
     } catch {
       setPwError("เกิดข้อผิดพลาดในการเชื่อมต่อ");
@@ -92,48 +107,49 @@ export function PartnerSimpleShell({
         backgroundSize: "100% 100%, 24px 24px",
       }}
     >
-      {/* Admin Preview Top Strip */}
-      {isPreview ? (
-        <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 bg-[#0F294A] px-4 py-2.5 text-xs text-white shadow-sm">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 font-medium text-white hover:bg-white/25"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              กลับหน้ารายชื่อพาร์ทเนอร์
-            </Link>
-            <span className="text-slate-200">
-              มุมมองพาร์ทเนอร์:{" "}
-              <strong className="text-white">
-                {partnerMeta.partnerCode} — {partnerMeta.fullName}
-              </strong>
-            </span>
+      {/* Unified Sticky Top Bar (Preview Strip + Corporate Header) */}
+      <div className="sticky top-0 z-30">
+        {isPreview ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0F294A] px-4 py-2 text-xs text-white shadow-sm">
+            <div className="flex items-center gap-3">
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 font-medium text-white hover:bg-white/25"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                กลับหน้ารายชื่อพาร์ทเนอร์
+              </Link>
+              <span className="text-slate-200">
+                มุมมองพาร์ทเนอร์:{" "}
+                <strong className="text-white">
+                  {partnerMeta.partnerCode} — {partnerMeta.fullName}
+                </strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    คัดลอกลิงก์แล้ว
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-3.5 w-3.5" />
+                    แชร์ลิงก์พาร์ทเนอร์
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyShareLink}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  คัดลอกลิงก์แล้ว
-                </>
-              ) : (
-                <>
-                  <Share2 className="h-3.5 w-3.5" />
-                  แชร์ลิงก์พาร์ทเนอร์
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {/* Clean Minimal Corporate Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
+        {/* Clean Minimal Corporate Header */}
+        <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             {company.logoUrl ? (
@@ -174,7 +190,7 @@ export function PartnerSimpleShell({
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => signOut({ callbackUrl: "/login" })}
+              onClick={handleLogout}
               className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -183,6 +199,7 @@ export function PartnerSimpleShell({
           </div>
         </div>
       </header>
+      </div>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         {children}
@@ -219,13 +236,23 @@ export function PartnerSimpleShell({
             />
           </div>
           <div>
-            <Label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</Label>
+            <Label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</Label>
             <Input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label>ยืนยันรหัสผ่านใหม่</Label>
+            <Input
+              type="password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
             />
           </div>
           <div className="flex justify-end gap-2">

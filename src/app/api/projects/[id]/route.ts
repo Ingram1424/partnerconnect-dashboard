@@ -51,30 +51,61 @@ export async function PATCH(
   }
 
   const d = parsed.data;
-  const updated = await prisma.project.update({
-    where: { id },
-    data: {
-      ...(d.title !== undefined ? { title: d.title } : {}),
-      ...(d.description !== undefined ? { description: d.description || null } : {}),
-      ...(d.locationId !== undefined ? { locationId: d.locationId } : {}),
-      ...(d.locationAreaId !== undefined
-        ? { locationAreaId: d.locationAreaId || null }
-        : {}),
-      ...(d.referredByPartnerId !== undefined
-        ? { referredByPartnerId: d.referredByPartnerId }
-        : {}),
-      ...(d.projectValue !== undefined
-        ? { projectValue: new Prisma.Decimal(d.projectValue) }
-        : {}),
-      ...(d.startDate !== undefined
-        ? { startDate: d.startDate ? new Date(d.startDate) : null }
-        : {}),
-      ...(d.endDate !== undefined
-        ? { endDate: d.endDate ? new Date(d.endDate) : null }
-        : {}),
-      ...(d.status !== undefined ? { status: d.status } : {}),
-      ...(d.notes !== undefined ? { notes: d.notes || null } : {}),
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    const u = await tx.project.update({
+      where: { id },
+      data: {
+        ...(d.title !== undefined ? { title: d.title } : {}),
+        ...(d.description !== undefined
+          ? { description: d.description || null }
+          : {}),
+        ...(d.locationId !== undefined ? { locationId: d.locationId } : {}),
+        ...(d.locationAreaId !== undefined
+          ? { locationAreaId: d.locationAreaId || null }
+          : {}),
+        ...(d.referredByPartnerId !== undefined
+          ? { referredByPartnerId: d.referredByPartnerId }
+          : {}),
+        ...(d.projectValue !== undefined
+          ? { projectValue: new Prisma.Decimal(d.projectValue) }
+          : {}),
+        ...(d.startDate !== undefined
+          ? { startDate: d.startDate ? new Date(d.startDate) : null }
+          : {}),
+        ...(d.endDate !== undefined
+          ? { endDate: d.endDate ? new Date(d.endDate) : null }
+          : {}),
+        ...(d.status !== undefined ? { status: d.status } : {}),
+        ...(d.notes !== undefined ? { notes: d.notes || null } : {}),
+      },
+    });
+
+    if (d.status === "CANCELLED") {
+      await tx.projectCommission.updateMany({
+        where: { projectId: id },
+        data: { status: "CANCELLED" },
+      });
+    } else if (existing.status === "CANCELLED" && d.status) {
+      const comms = await tx.projectCommission.findMany({
+        where: { projectId: id, status: "CANCELLED" },
+      });
+      for (const c of comms) {
+        const amt = Number(c.amount.toString());
+        const paid = Number(c.paidAmount.toString());
+        const restoredStatus =
+          paid >= amt && amt > 0
+            ? "PAID"
+            : paid > 0
+            ? "PARTIALLY_PAID"
+            : "UNPAID";
+        await tx.projectCommission.update({
+          where: { id: c.id },
+          data: { status: restoredStatus },
+        });
+      }
+    }
+
+    return u;
   });
 
   await recordAuditLog({

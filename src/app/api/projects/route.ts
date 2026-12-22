@@ -6,42 +6,69 @@ import { requireAdminApi } from "@/lib/auth-guard";
 import { recordAuditLog } from "@/lib/audit";
 import { toNumber } from "@/lib/format";
 
-const commissionItemSchema = z.object({
-  partnerId: z.string().min(1),
-  commissionType: z.enum(["DIRECT", "NETWORK"]).default("DIRECT"),
-  calcMethod: z.enum(["FIXED", "PERCENTAGE"]).default("FIXED"),
-  ratePercent: z.number().min(0).max(100).optional().nullable(),
-  amount: z.number().min(0),
-  status: z
-    .enum(["PENDING_APPROVAL", "UNPAID", "PARTIALLY_PAID", "PAID"])
-    .default("PENDING_APPROVAL"),
-  notes: z.string().trim().optional().nullable(),
-});
+const commissionItemSchema = z
+  .object({
+    partnerId: z.string().min(1),
+    commissionType: z.enum(["DIRECT", "NETWORK"]).default("DIRECT"),
+    calcMethod: z.enum(["FIXED", "PERCENTAGE"]).default("FIXED"),
+    ratePercent: z
+      .number()
+      .min(0, "เปอร์เซ็นต์ส่วนแบ่งต้องไม่ติดลบ")
+      .max(100, "เปอร์เซ็นต์ส่วนแบ่งต้องไม่เกิน 100%")
+      .optional()
+      .nullable(),
+    amount: z.number().min(0, "จำนวนส่วนแบ่งต้องไม่ติดลบ"),
+    status: z
+      .enum(["PENDING_APPROVAL", "UNPAID", "PARTIALLY_PAID", "PAID", "CANCELLED"])
+      .default("UNPAID"),
+    notes: z.string().trim().optional().nullable(),
+  })
+  .refine(
+    (c) =>
+      c.calcMethod !== "PERCENTAGE" ||
+      (c.ratePercent != null && c.ratePercent >= 0 && c.ratePercent <= 100),
+    { message: "เปอร์เซ็นต์ส่วนแบ่งต้องอยู่ระหว่าง 0–100%" }
+  );
 
-const createProjectSchema = z.object({
-  projectCode: z.string().trim().optional(),
-  title: z.string().trim().min(2, "กรุณากรอกชื่อโครงการหรือรายการงาน"),
-  description: z.string().trim().optional().nullable(),
-  locationId: z.string().min(1, "กรุณาเลือกสถานที่"),
-  locationAreaId: z.string().optional().nullable(),
-  referredByPartnerId: z.string().min(1, "กรุณาเลือกพาร์ทเนอร์ผู้แนะนำ"),
-  projectValue: z.number().min(0, "มูลค่างานต้องไม่ติดลบ"),
-  startDate: z.string().optional().nullable(),
-  endDate: z.string().optional().nullable(),
-  status: z
-    .enum([
-      "REFERRED",
-      "SITE_SURVEY",
-      "QUOTED",
-      "PENDING_APPROVAL",
-      "IN_PROGRESS",
-      "COMPLETED",
-      "CANCELLED",
-    ])
-    .default("REFERRED"),
-  notes: z.string().trim().optional().nullable(),
-  commissions: z.array(commissionItemSchema).optional(),
-});
+const createProjectSchema = z
+  .object({
+    projectCode: z.string().trim().optional(),
+    title: z.string().trim().min(2, "กรุณากรอกชื่อโครงการหรือรายการงาน"),
+    description: z.string().trim().optional().nullable(),
+    locationId: z.string().min(1, "กรุณาเลือกสถานที่"),
+    locationAreaId: z.string().optional().nullable(),
+    referredByPartnerId: z.string().min(1, "กรุณาเลือกพาร์ทเนอร์ผู้แนะนำ"),
+    projectValue: z.number().min(0, "มูลค่างานต้องไม่ติดลบ"),
+    startDate: z.string().optional().nullable(),
+    endDate: z.string().optional().nullable(),
+    status: z
+      .enum([
+        "REFERRED",
+        "SITE_SURVEY",
+        "QUOTED",
+        "PENDING_APPROVAL",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED",
+      ])
+      .default("REFERRED"),
+    notes: z.string().trim().optional().nullable(),
+    commissionCalcMethod: z.enum(["FIXED", "PERCENTAGE"]).optional(),
+    commissionRatePercent: z
+      .number()
+      .min(0, "เปอร์เซ็นต์ส่วนแบ่งต้องไม่ติดลบ")
+      .max(100, "เปอร์เซ็นต์ส่วนแบ่งต้องไม่เกิน 100%")
+      .optional()
+      .nullable(),
+    commissionAmount: z.number().min(0, "จำนวนส่วนแบ่งต้องไม่ติดลบ").optional(),
+    commissions: z.array(commissionItemSchema).optional(),
+  })
+  .refine(
+    (d) =>
+      d.commissionRatePercent == null ||
+      (d.commissionRatePercent >= 0 && d.commissionRatePercent <= 100),
+    { message: "เปอร์เซ็นต์ส่วนแบ่งต้องอยู่ระหว่าง 0–100%" }
+  );
 
 export async function GET(req: Request) {
   const { error } = await requireAdminApi();
@@ -83,15 +110,21 @@ export async function GET(req: Request) {
   });
 
   return NextResponse.json({
-    projects: projects.map((p) => ({
-      ...p,
-      projectValue: toNumber(p.projectValue),
-      totalCommission: p.commissions.reduce((s, c) => s + toNumber(c.amount), 0),
-      totalPaidCommission: p.commissions.reduce(
-        (s, c) => s + toNumber(c.paidAmount),
-        0
-      ),
-    })),
+    projects: projects.map((p) => {
+      const activeComms =
+        p.status === "CANCELLED"
+          ? []
+          : p.commissions.filter((c) => c.status !== "CANCELLED");
+      return {
+        ...p,
+        projectValue: toNumber(p.projectValue),
+        totalCommission: activeComms.reduce((s, c) => s + toNumber(c.amount), 0),
+        totalPaidCommission: activeComms.reduce(
+          (s, c) => s + toNumber(c.paidAmount),
+          0
+        ),
+      };
+    }),
   });
 }
 
@@ -158,7 +191,7 @@ export async function POST(req: Request) {
                 : null,
             amount: new Prisma.Decimal(computedAmount),
             paidAmount: new Prisma.Decimal(0),
-            status: c.status,
+            status: d.status === "CANCELLED" ? "CANCELLED" : c.status,
             notes: c.notes || null,
           };
         }),

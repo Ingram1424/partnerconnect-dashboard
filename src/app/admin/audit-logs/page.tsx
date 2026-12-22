@@ -22,7 +22,7 @@ export default async function AdminAuditLogsPage() {
         </p>
       </div>
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
             <History className="h-4 w-4 text-[#0F294A]" />
@@ -30,14 +30,14 @@ export default async function AdminAuditLogsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="px-4 py-3">วัน–เวลา</th>
-                  <th className="px-4 py-3">ผู้ดำเนินการ</th>
-                  <th className="px-4 py-3">กิจกรรม</th>
-                  <th className="px-4 py-3">รายละเอียด</th>
+                  <th className="whitespace-nowrap px-4 py-3">วัน–เวลา (เวลาไทย)</th>
+                  <th className="whitespace-nowrap px-4 py-3">ผู้ดำเนินการ</th>
+                  <th className="whitespace-nowrap px-4 py-3">กิจกรรม</th>
+                  <th className="whitespace-nowrap px-4 py-3">รายละเอียด</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

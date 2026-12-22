@@ -35,7 +35,10 @@ export async function GET(req: Request) {
       ...(status ? { status: status as never } : {}),
       ...(type ? { commissionType: type as never } : {}),
       ...(unpaidOnly
-        ? { status: { in: ["UNPAID", "PARTIALLY_PAID", "PENDING_APPROVAL"] } }
+        ? {
+            status: { in: ["UNPAID", "PARTIALLY_PAID"] },
+            project: { status: { not: "CANCELLED" } },
+          }
         : {}),
     },
     include: {
@@ -90,10 +93,16 @@ export async function POST(req: Request) {
   const d = parsed.data;
   const project = await prisma.project.findUnique({
     where: { id: d.projectId },
-    select: { id: true, projectCode: true, title: true, projectValue: true },
+    select: { id: true, projectCode: true, title: true, projectValue: true, status: true },
   });
   if (!project) {
     return NextResponse.json({ error: "ไม่พบโครงการ" }, { status: 404 });
+  }
+  if (project.status === "CANCELLED") {
+    return NextResponse.json(
+      { error: "ไม่สามารถเพิ่มส่วนแบ่งการตลาดให้โครงการที่ยกเลิกแล้วได้" },
+      { status: 400 }
+    );
   }
 
   let computedAmount = d.amount ?? 0;

@@ -58,6 +58,9 @@ export async function PATCH(
         ...(d.fullName !== undefined ? { fullName: d.fullName } : {}),
         ...(d.email !== undefined ? { email: d.email || null } : {}),
         ...(d.status !== undefined ? { status: d.status } : {}),
+        ...(d.status === "SUSPENDED" || passwordHash
+          ? { tokenVersion: { increment: 1 } }
+          : {}),
         ...(passwordHash
           ? {
               passwordHash,

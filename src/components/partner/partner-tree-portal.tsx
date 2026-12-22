@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import type {
   CommissionCalcMethod,
+  CommissionStatus,
+  CommissionType,
   LocationType,
   ProjectStatus,
 } from "@prisma/client";
@@ -42,6 +44,19 @@ import {
 import { formatCurrency } from "@/lib/format";
 import type { NetworkPartnerNodeData } from "@/components/network/partner-network-tree";
 
+export interface PortalCommissionItem {
+  id: string;
+  partnerId: string;
+  partnerName: string;
+  partnerCode: string;
+  commissionType: CommissionType;
+  calcMethod: CommissionCalcMethod;
+  ratePercent: number | null;
+  amount: number;
+  paidAmount: number;
+  status: CommissionStatus;
+}
+
 export interface PortalProjectItem {
   id: string;
   projectCode: string;
@@ -53,6 +68,7 @@ export interface PortalProjectItem {
   myCommissionId: string | null;
   myCommissionMethod: CommissionCalcMethod;
   myCommissionRate: number | null;
+  commissions?: PortalCommissionItem[];
   status: ProjectStatus;
 }
 
@@ -128,6 +144,7 @@ export function PartnerTreePortal({
   networkNodes,
   totals,
   canEdit,
+  allPartners = [],
   suggestedSubCode,
   suggestedSubUsername,
 }: {
@@ -142,6 +159,12 @@ export function PartnerTreePortal({
     subPartnersCount: number;
   };
   canEdit: boolean;
+  allPartners?: Array<{
+    id: string;
+    partnerCode: string;
+    fullName: string;
+    level: number;
+  }>;
   suggestedSubCode: string;
   suggestedSubUsername: string;
 }) {
@@ -173,7 +196,18 @@ export function PartnerTreePortal({
   const [locAreas, setLocAreas] = React.useState("ชั้น 1");
   const [savingLoc, setSavingLoc] = React.useState(false);
 
-  // Admin: Add / Edit Project + Commission Modal
+  // Admin: Add / Edit Project + Multi-Recipient Commissions Modal (BUG-12)
+  type DraftComm = {
+    id?: string;
+    partnerId: string;
+    commissionType: CommissionType;
+    calcMethod: CommissionCalcMethod;
+    amount: string;
+    ratePercent: string;
+    status: "PENDING_APPROVAL" | "UNPAID";
+    paidAmount?: number;
+  };
+
   const [prjModalOpen, setPrjModalOpen] = React.useState(false);
   const [editingPrj, setEditingPrj] = React.useState<PortalProjectItem | null>(
     null
@@ -181,13 +215,21 @@ export function PartnerTreePortal({
   const [prjTitle, setPrjTitle] = React.useState("");
   const [prjAreaId, setPrjAreaId] = React.useState("");
   const [prjValue, setPrjValue] = React.useState("");
-  const [prjCommMethod, setPrjCommMethod] =
-    React.useState<CommissionCalcMethod>("FIXED");
-  const [prjCommAmount, setPrjCommAmount] = React.useState("");
-  const [prjCommRate, setPrjCommRate] = React.useState("3");
+  const [prjCommRows, setPrjCommRows] = React.useState<DraftComm[]>([]);
   const [prjStatus, setPrjStatus] =
     React.useState<ProjectStatus>("IN_PROGRESS");
   const [savingPrj, setSavingPrj] = React.useState(false);
+
+  const computeRowAmount = (row: DraftComm, valStr: string) => {
+    if (row.calcMethod === "PERCENTAGE") {
+      return Number(
+        (((Number(valStr) || 0) * (Number(row.ratePercent) || 0)) / 100).toFixed(
+          2
+        )
+      );
+    }
+    return Number(row.amount) || 0;
+  };
 
   // Admin: Add Sub-Partner Modal
   const [addSubOpen, setAddSubOpen] = React.useState(false);
@@ -217,15 +259,6 @@ export function PartnerTreePortal({
     () => networkNodes.filter((n) => n.parentPartnerId === partner.id),
     [networkNodes, partner.id]
   );
-
-  const computedCommission =
-    prjCommMethod === "PERCENTAGE"
-      ? Number(
-          (((Number(prjValue) || 0) * (Number(prjCommRate) || 0)) / 100).toFixed(
-            2
-          )
-        )
-      : Number(prjCommAmount) || 0;
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -355,9 +388,16 @@ export function PartnerTreePortal({
     setPrjTitle("");
     setPrjAreaId(selectedLocation.areas[0]?.id || "");
     setPrjValue("");
-    setPrjCommMethod("FIXED");
-    setPrjCommAmount("");
-    setPrjCommRate("3");
+    setPrjCommRows([
+      {
+        partnerId: partner.id,
+        commissionType: "DIRECT",
+        calcMethod: "FIXED",
+        amount: "",
+        ratePercent: "3",
+        status: "UNPAID",
+      },
+    ]);
     setPrjStatus("IN_PROGRESS");
     setPrjModalOpen(true);
   };
@@ -367,11 +407,30 @@ export function PartnerTreePortal({
     setPrjTitle(prj.title);
     setPrjAreaId(prj.areaId || "");
     setPrjValue(String(prj.projectValue));
-    setPrjCommMethod(prj.myCommissionMethod || "FIXED");
-    setPrjCommAmount(String(prj.myCommission));
-    setPrjCommRate(
-      prj.myCommissionRate != null ? String(prj.myCommissionRate) : "3"
-    );
+    const existingRows: DraftComm[] =
+      prj.commissions && prj.commissions.length > 0
+        ? prj.commissions.map((c) => ({
+            id: c.id,
+            partnerId: c.partnerId,
+            commissionType: c.commissionType,
+            calcMethod: c.calcMethod,
+            amount: String(c.amount),
+            ratePercent: c.ratePercent != null ? String(c.ratePercent) : "3",
+            status: c.status === "PENDING_APPROVAL" ? "PENDING_APPROVAL" : "UNPAID",
+            paidAmount: c.paidAmount,
+          }))
+        : [
+            {
+              partnerId: partner.id,
+              commissionType: "DIRECT",
+              calcMethod: prj.myCommissionMethod || "FIXED",
+              amount: prj.myCommission > 0 ? String(prj.myCommission) : "",
+              ratePercent:
+                prj.myCommissionRate != null ? String(prj.myCommissionRate) : "3",
+              status: "UNPAID",
+            },
+          ];
+    setPrjCommRows(existingRows);
     setPrjStatus(prj.status);
     setPrjModalOpen(true);
   };
@@ -394,34 +453,65 @@ export function PartnerTreePortal({
         }),
       });
 
-      if (editingPrj.myCommissionId) {
-        await fetch(`/api/commissions/${editingPrj.myCommissionId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            calcMethod: prjCommMethod,
-            ratePercent:
-              prjCommMethod === "PERCENTAGE" ? Number(prjCommRate) || 0 : null,
-            amount: computedCommission,
-          }),
-        });
-      } else if (computedCommission > 0) {
-        await fetch("/api/commissions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId: editingPrj.id,
-            partnerId: partner.id,
-            commissionType: "DIRECT",
-            calcMethod: prjCommMethod,
-            ratePercent:
-              prjCommMethod === "PERCENTAGE" ? Number(prjCommRate) || 0 : null,
-            amount: computedCommission,
-            status: "UNPAID",
-          }),
-        });
+      const keptIds = new Set(prjCommRows.map((r) => r.id).filter(Boolean));
+      const oldRows = editingPrj.commissions || [];
+      for (const old of oldRows) {
+        if (!keptIds.has(old.id) && old.paidAmount === 0) {
+          await fetch(`/api/commissions/${old.id}`, { method: "DELETE" });
+        }
+      }
+
+      for (const row of prjCommRows) {
+        const amt = computeRowAmount(row, prjValue);
+        if (row.id) {
+          await fetch(`/api/commissions/${row.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              commissionType: row.commissionType,
+              calcMethod: row.calcMethod,
+              ratePercent:
+                row.calcMethod === "PERCENTAGE"
+                  ? Number(row.ratePercent) || 0
+                  : null,
+              amount: amt,
+              status: row.status,
+            }),
+          });
+        } else if (amt > 0) {
+          await fetch("/api/commissions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              projectId: editingPrj.id,
+              partnerId: row.partnerId,
+              commissionType: row.commissionType,
+              calcMethod: row.calcMethod,
+              ratePercent:
+                row.calcMethod === "PERCENTAGE"
+                  ? Number(row.ratePercent) || 0
+                  : null,
+              amount: amt,
+              status: row.status,
+            }),
+          });
+        }
       }
     } else {
+      const validComms = prjCommRows
+        .map((row) => ({
+          partnerId: row.partnerId,
+          commissionType: row.commissionType,
+          calcMethod: row.calcMethod,
+          ratePercent:
+            row.calcMethod === "PERCENTAGE"
+              ? Number(row.ratePercent) || 0
+              : null,
+          amount: computeRowAmount(row, prjValue),
+          status: row.status,
+        }))
+        .filter((c) => c.amount > 0);
+
       await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -432,23 +522,7 @@ export function PartnerTreePortal({
           referredByPartnerId: partner.id,
           projectValue: valNum,
           status: prjStatus,
-          ...(computedCommission > 0
-            ? {
-                commissions: [
-                  {
-                    partnerId: partner.id,
-                    commissionType: "DIRECT",
-                    calcMethod: prjCommMethod,
-                    ratePercent:
-                      prjCommMethod === "PERCENTAGE"
-                        ? Number(prjCommRate) || 0
-                        : null,
-                    amount: computedCommission,
-                    status: "UNPAID",
-                  },
-                ],
-              }
-            : {}),
+          ...(validComms.length > 0 ? { commissions: validComms } : {}),
         }),
       });
     }
@@ -623,10 +697,12 @@ export function PartnerTreePortal({
                 <div>
                   <p className="text-[11px] text-slate-500">รับแล้ว / รอจ่าย</p>
                   <p className="mt-0.5 text-xs font-bold text-emerald-700">
-                    {formatCurrency(totals.paidCommission)}
+                    {formatCurrency(totals.paidCommission, { withSymbol: true })}
                     <span className="text-slate-400"> / </span>
                     <span className="text-amber-600">
-                      {formatCurrency(totals.pendingCommission)}
+                      {formatCurrency(totals.pendingCommission, {
+                        withSymbol: true,
+                      })}
                     </span>
                   </p>
                 </div>
@@ -1324,66 +1400,202 @@ export function PartnerTreePortal({
                 />
               </div>
 
-              {/* Simple Fixed vs Percentage Commission Box */}
+              {/* Multi-Recipient Commission Rows (BUG-12) */}
               <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label className="mb-0 text-[#0F294A]">ส่วนแบ่งการตลาด</Label>
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setPrjCommMethod("FIXED")}
-                      className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                        prjCommMethod === "FIXED"
-                          ? "bg-[#0F294A] text-white"
-                          : "text-slate-600"
-                      }`}
-                    >
-                      บาท
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPrjCommMethod("PERCENTAGE")}
-                      className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                        prjCommMethod === "PERCENTAGE"
-                          ? "bg-[#0F294A] text-white"
-                          : "text-slate-600"
-                      }`}
-                    >
-                      เปอร์เซ็นต์ (%)
-                    </button>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="mb-0 text-[#0F294A]">
+                    ส่วนแบ่งการตลาด ({prjCommRows.length} ผู้รับ)
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPrjCommRows((prev) => [
+                        ...prev,
+                        {
+                          partnerId: allPartners[0]?.id || partner.id,
+                          commissionType: "NETWORK",
+                          calcMethod: "FIXED",
+                          amount: "",
+                          ratePercent: "2",
+                          status: "PENDING_APPROVAL",
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-50 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    เพิ่มผู้รับส่วนแบ่ง
+                  </button>
                 </div>
 
-                {prjCommMethod === "FIXED" ? (
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={prjCommAmount}
-                    onChange={(e) => setPrjCommAmount(e.target.value)}
-                    placeholder="จำนวนเงินส่วนแบ่ง (บาท)"
-                  />
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      value={prjCommRate}
-                      onChange={(e) => setPrjCommRate(e.target.value)}
-                      placeholder="เช่น 3"
-                    />
-                    <span className="shrink-0 text-xs font-medium text-slate-600">
-                      % ={" "}
-                      <strong className="text-blue-700">
-                        {formatCurrency(computedCommission, {
-                          withSymbol: true,
-                        })}
-                      </strong>
-                    </span>
-                  </div>
-                )}
+                {prjCommRows.map((row, idx) => {
+                  const rowAmt = computeRowAmount(row, prjValue);
+                  return (
+                    <div
+                      key={row.id || `new-${idx}`}
+                      className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Select
+                          value={row.partnerId}
+                          disabled={Boolean(row.id)}
+                          onChange={(e) =>
+                            setPrjCommRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, partnerId: e.target.value }
+                                  : r
+                              )
+                            )
+                          }
+                          className="h-8 text-xs"
+                        >
+                          {(allPartners.length > 0
+                            ? allPartners
+                            : [
+                                {
+                                  id: partner.id,
+                                  partnerCode: partner.partnerCode,
+                                  fullName: partner.fullName,
+                                  level: partner.level,
+                                },
+                              ]
+                          ).map((ap) => (
+                            <option key={ap.id} value={ap.id}>
+                              {ap.partnerCode} — {ap.fullName}
+                            </option>
+                          ))}
+                        </Select>
+
+                        {prjCommRows.length > 1 && !(row.paidAmount && row.paidAmount > 0) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPrjCommRows((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="rounded p-1 text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="ลบผู้รับนี้"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <Select
+                          value={row.commissionType}
+                          onChange={(e) =>
+                            setPrjCommRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      commissionType: e.target
+                                        .value as CommissionType,
+                                    }
+                                  : r
+                              )
+                            )
+                          }
+                          className="h-8 text-[11px]"
+                        >
+                          <option value="DIRECT">งานแนะนำตรง</option>
+                          <option value="NETWORK">จากเครือข่าย</option>
+                        </Select>
+
+                        <Select
+                          value={row.calcMethod}
+                          onChange={(e) =>
+                            setPrjCommRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      calcMethod: e.target
+                                        .value as CommissionCalcMethod,
+                                    }
+                                  : r
+                              )
+                            )
+                          }
+                          className="h-8 text-[11px]"
+                        >
+                          <option value="FIXED">บาท</option>
+                          <option value="PERCENTAGE">เปอร์เซ็นต์ (%)</option>
+                        </Select>
+
+                        <Select
+                          value={row.status}
+                          onChange={(e) =>
+                            setPrjCommRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      status: e.target.value as
+                                        | "PENDING_APPROVAL"
+                                        | "UNPAID",
+                                    }
+                                  : r
+                              )
+                            )
+                          }
+                          className="h-8 text-[11px]"
+                        >
+                          <option value="UNPAID">รอจ่าย</option>
+                          <option value="PENDING_APPROVAL">รออนุมัติ</option>
+                        </Select>
+                      </div>
+
+                      {row.calcMethod === "FIXED" ? (
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={row.amount}
+                          onChange={(e) =>
+                            setPrjCommRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, amount: e.target.value } : r
+                              )
+                            )
+                          }
+                          placeholder="จำนวนเงินส่วนแบ่ง (บาท)"
+                          className="h-8 text-xs"
+                        />
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
+                            value={row.ratePercent}
+                            onChange={(e) =>
+                              setPrjCommRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? { ...r, ratePercent: e.target.value }
+                                    : r
+                                )
+                              )
+                            }
+                            placeholder="เช่น 3"
+                            className="h-8 text-xs"
+                          />
+                          <span className="shrink-0 text-xs font-medium text-slate-600">
+                            % ={" "}
+                            <strong className="text-blue-700">
+                              {formatCurrency(rowAmt, { withSymbol: true })}
+                            </strong>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               <div>

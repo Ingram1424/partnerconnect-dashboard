@@ -7,7 +7,7 @@ export async function getSessionOrNull() {
   const session = await auth();
   if (!session?.user?.id) return null;
 
-  // Verify user is still active in DB
+  // Verify user is still active in DB and session tokenVersion has not been revoked
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
     select: {
@@ -17,6 +17,7 @@ export async function getSessionOrNull() {
       email: true,
       role: true,
       status: true,
+      tokenVersion: true,
       partner: {
         select: { id: true, partnerCode: true, status: true },
       },
@@ -25,6 +26,12 @@ export async function getSessionOrNull() {
 
   if (!user || user.status !== "ACTIVE") return null;
   if (user.role === "PARTNER" && user.partner?.status === "SUSPENDED") return null;
+  if (
+    typeof session.user.tokenVersion === "number" &&
+    session.user.tokenVersion !== user.tokenVersion
+  ) {
+    return null;
+  }
 
   return {
     id: user.id,

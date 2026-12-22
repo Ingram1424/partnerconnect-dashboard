@@ -22,7 +22,13 @@ export async function GET() {
           where: { status: { not: "CANCELLED" } },
           select: { projectValue: true },
         },
-        commissions: { select: { amount: true, paidAmount: true } },
+        commissions: {
+          where: {
+            status: { not: "CANCELLED" },
+            project: { status: { not: "CANCELLED" } },
+          },
+          select: { amount: true, paidAmount: true },
+        },
         _count: { select: { referredLocations: true, subPartners: true } },
       },
       orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
@@ -32,7 +38,10 @@ export async function GET() {
         location: { select: { name: true } },
         locationArea: { select: { label: true } },
         referredByPartner: { select: { partnerCode: true, fullName: true } },
-        commissions: { select: { amount: true } },
+        commissions: {
+          where: { status: { not: "CANCELLED" } },
+          select: { amount: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     }),

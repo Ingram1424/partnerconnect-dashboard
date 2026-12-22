@@ -65,8 +65,13 @@ export function ReportsClient({
         <h1 className="text-xl font-bold text-[#0F294A]">
           Chang Pround Engineering — รายงานสรุปเครือข่ายพาร์ทเนอร์และส่วนแบ่งการตลาด
         </h1>
-        <p className="text-xs text-slate-600">
-          พิมพ์เมื่อ: {new Intl.DateTimeFormat("th-TH", { dateStyle: "long", timeStyle: "short" }).format(new Date())}
+        <p className="text-xs text-slate-600" suppressHydrationWarning>
+          พิมพ์เมื่อ:{" "}
+          {new Intl.DateTimeFormat("th-TH", {
+            timeZone: "Asia/Bangkok",
+            dateStyle: "long",
+            timeStyle: "short",
+          }).format(new Date())}
         </p>
       </div>
 

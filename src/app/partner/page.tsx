@@ -38,56 +38,81 @@ export default async function PartnerOverviewPage({
       }),
     ]);
 
-  const [locations, ownCommissions, networkPartners] = await Promise.all([
-    prisma.location.findMany({
-      where: { referredByPartnerId: { in: scope.locationPartnerIds } },
-      include: {
-        areas: { orderBy: { createdAt: "asc" } },
-        projects: {
-          include: {
-            locationArea: { select: { id: true, label: true } },
-            commissions: {
-              where: { partnerId: partner.id },
-              select: {
-                id: true,
-                amount: true,
-                calcMethod: true,
-                ratePercent: true,
+  const [locations, ownCommissions, networkPartners, allPartnersForAdmin] =
+    await Promise.all([
+      prisma.location.findMany({
+        where: { referredByPartnerId: { in: scope.locationPartnerIds } },
+        include: {
+          areas: { orderBy: { createdAt: "asc" } },
+          projects: {
+            include: {
+              locationArea: { select: { id: true, label: true } },
+              commissions: {
+                where: isPreview ? undefined : { partnerId: partner.id },
+                include: {
+                  partner: {
+                    select: { id: true, partnerCode: true, fullName: true },
+                  },
+                },
+                orderBy: { createdAt: "asc" },
               },
             },
-          },
-          orderBy: { createdAt: "asc" },
-        },
-      },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.projectCommission.findMany({
-      where: { partnerId: partner.id },
-      select: { amount: true, paidAmount: true },
-    }),
-    prisma.partner.findMany({
-      where: { id: { in: [partner.id, ...descendantIds] } },
-      include: {
-        _count: {
-          select: {
-            referredLocations: true,
-            referredProjects: true,
-            subPartners: true,
+            orderBy: { createdAt: "asc" },
           },
         },
-        referredProjects: {
-          where: { status: { not: "CANCELLED" } },
-          select: { projectValue: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.projectCommission.findMany({
+        where: {
+          partnerId: partner.id,
+          status: { not: "CANCELLED" },
+          project: { status: { not: "CANCELLED" } },
         },
-        commissions: { select: { amount: true } },
-      },
-      orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
-    }),
-  ]);
+        select: { amount: true, paidAmount: true },
+      }),
+      prisma.partner.findMany({
+        where: { id: { in: [partner.id, ...descendantIds] } },
+        include: {
+          _count: {
+            select: {
+              referredLocations: true,
+              referredProjects: true,
+              subPartners: true,
+            },
+          },
+          referredProjects: {
+            where: { status: { not: "CANCELLED" } },
+            select: { projectValue: true },
+          },
+          commissions: {
+            where: {
+              status: { not: "CANCELLED" },
+              project: { status: { not: "CANCELLED" } },
+            },
+            select: { amount: true },
+          },
+        },
+        orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
+      }),
+      isPreview
+        ? prisma.partner.findMany({
+            select: { id: true, partnerCode: true, fullName: true, level: true },
+            orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
+          })
+        : Promise.resolve([]),
+    ]);
 
   const portalLocations: PortalLocationItem[] = locations.map((loc) => {
     const projects = loc.projects.map((p) => {
-      const primaryComm = p.commissions[0] ?? null;
+      const ownComms = p.commissions.filter((c) => c.partnerId === partner.id);
+      const primaryComm = ownComms[0] ?? null;
+      const isCancelled = p.status === "CANCELLED";
+      const myCommission = isCancelled
+        ? 0
+        : ownComms
+            .filter((c) => c.status !== "CANCELLED")
+            .reduce((s, c) => s + toNumber(c.amount), 0);
+
       return {
         id: p.id,
         projectCode: p.projectCode,
@@ -95,12 +120,26 @@ export default async function PartnerOverviewPage({
         areaId: p.locationArea?.id ?? null,
         areaLabel: p.locationArea?.label ?? null,
         projectValue: toNumber(p.projectValue),
-        myCommission: p.commissions.reduce((s, c) => s + toNumber(c.amount), 0),
+        myCommission,
         myCommissionId: primaryComm?.id ?? null,
         myCommissionMethod: primaryComm?.calcMethod ?? "FIXED",
         myCommissionRate: primaryComm?.ratePercent
           ? toNumber(primaryComm.ratePercent)
           : null,
+        commissions: isPreview
+          ? p.commissions.map((c) => ({
+              id: c.id,
+              partnerId: c.partnerId,
+              partnerName: c.partner.fullName,
+              partnerCode: c.partner.partnerCode,
+              commissionType: c.commissionType,
+              calcMethod: c.calcMethod,
+              ratePercent: c.ratePercent ? toNumber(c.ratePercent) : null,
+              amount: toNumber(c.amount),
+              paidAmount: toNumber(c.paidAmount),
+              status: c.status,
+            }))
+          : [],
         status: p.status,
       };
     });
@@ -108,7 +147,9 @@ export default async function PartnerOverviewPage({
     const totalValue = projects
       .filter((p) => p.status !== "CANCELLED")
       .reduce((s, p) => s + p.projectValue, 0);
-    const totalCommission = projects.reduce((s, p) => s + p.myCommission, 0);
+    const totalCommission = projects
+      .filter((p) => p.status !== "CANCELLED")
+      .reduce((s, p) => s + p.myCommission, 0);
 
     return {
       id: loc.id,
@@ -211,6 +252,7 @@ export default async function PartnerOverviewPage({
           subPartnersCount: descendantIds.length,
         }}
         canEdit={isPreview}
+        allPartners={allPartnersForAdmin}
         suggestedSubCode={suggestedSubCode}
         suggestedSubUsername={suggestedSubUsername}
       />

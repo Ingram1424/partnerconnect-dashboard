@@ -17,10 +17,12 @@ export function formatCurrency(
   options?: { withSymbol?: boolean; decimals?: number }
 ): string {
   const num = toNumber(value);
-  const decimals = options?.decimals ?? 0;
+  const hasFraction = Math.abs(num - Math.round(num)) > 0.0001;
+  const minDec = options?.decimals ?? (hasFraction ? 2 : 0);
+  const maxDec = options?.decimals ?? 2;
   const formatted = new Intl.NumberFormat("th-TH", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals === 0 ? 2 : decimals,
+    minimumFractionDigits: minDec,
+    maximumFractionDigits: maxDec,
   }).format(num);
   return options?.withSymbol ? `฿${formatted}` : formatted;
 }
@@ -33,10 +35,13 @@ export function formatDateTH(
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
     year: "numeric",
     month: "short",
     day: "numeric",
-    ...(includeTime ? { hour: "2-digit", minute: "2-digit" } : {}),
+    ...(includeTime
+      ? { hour: "2-digit", minute: "2-digit", hour12: false }
+      : {}),
   }).format(d);
 }
 
@@ -44,5 +49,11 @@ export function formatDateISO(value: Date | string | null | undefined): string {
   if (!value) return "";
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "";
-  return d.toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+  return parts;
 }

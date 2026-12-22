@@ -84,10 +84,13 @@ export async function POST(req: Request) {
 
   try {
     const payment = await prisma.$transaction(async (tx) => {
-      // Verify all commissions belong to partner and are not overpaid
+      // Verify all commissions belong to partner and are not overpaid or cancelled
       const commissionIds = d.allocations.map((a) => a.commissionId);
       const commissions = await tx.projectCommission.findMany({
         where: { id: { in: commissionIds } },
+        include: {
+          project: { select: { status: true, title: true } },
+        },
       });
 
       const commMap = new Map(commissions.map((c) => [c.id, c]));
@@ -99,6 +102,16 @@ export async function POST(req: Request) {
         }
         if (comm.partnerId !== d.partnerId) {
           throw new Error("รายการส่วนแบ่งไม่ตรงกับพาร์ทเนอร์ที่เลือก");
+        }
+        if (comm.status === "CANCELLED" || comm.project.status === "CANCELLED") {
+          throw new Error(
+            `ไม่สามารถจ่ายส่วนแบ่งสำหรับโครงการที่ยกเลิกแล้วได้ (${comm.project.title})`
+          );
+        }
+        if (comm.status === "PENDING_APPROVAL") {
+          throw new Error(
+            `รายการส่วนแบ่งของ "${comm.project.title}" ยังอยู่ในสถานะรออนุมัติ กรุณาอนุมัติก่อนบันทึกการจ่ายเงิน`
+          );
         }
         const remaining = Number(
           (toNumber(comm.amount) - toNumber(comm.paidAmount)).toFixed(2)

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-guard";
+import { getSessionOrNull, requireAdminApi } from "@/lib/auth-guard";
 import {
   getCompanySettings,
   invalidateCompanySettingsCache,
@@ -26,7 +26,22 @@ const updateSettingsSchema = z.object({
 });
 
 export async function GET() {
-  const settings = await getCompanySettings();
+  const [user, settings] = await Promise.all([
+    getSessionOrNull(),
+    getCompanySettings(),
+  ]);
+
+  if (!user || user.role !== "ADMIN") {
+    return NextResponse.json({
+      settings: {
+        portalName: settings.portalName || "PartnerConnect",
+        portalLogoUrl: settings.portalLogoUrl,
+        primaryColor: settings.primaryColor,
+        accentColor: settings.accentColor,
+      },
+    });
+  }
+
   return NextResponse.json({ settings });
 }
 

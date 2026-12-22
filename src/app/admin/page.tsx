@@ -34,7 +34,13 @@ export default async function AdminDashboardPage() {
           where: { status: { not: "CANCELLED" } },
           select: { projectValue: true },
         },
-        commissions: { select: { amount: true, paidAmount: true } },
+        commissions: {
+          where: {
+            status: { not: "CANCELLED" },
+            project: { status: { not: "CANCELLED" } },
+          },
+          select: { amount: true, paidAmount: true },
+        },
       },
       orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
     }),

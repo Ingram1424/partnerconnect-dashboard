@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Paperclip, Plus, Upload } from "lucide-react";
-import type { PaymentMethod } from "@prisma/client";
+import { CheckCircle2, Paperclip, Plus, RotateCcw, Upload } from "lucide-react";
+import type { CommissionType, PaymentMethod } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -41,14 +41,26 @@ interface UnpaidComm {
   remainingAmount: number;
 }
 
+interface PendingApprovalComm {
+  id: string;
+  partnerCode: string;
+  partnerName: string;
+  projectCode: string;
+  projectTitle: string;
+  commissionType: CommissionType;
+  amount: number;
+}
+
 export function PaymentsClient({
   initialPayments,
   partners,
   unpaidCommissions,
+  pendingApprovalCommissions = [],
 }: {
   initialPayments: PaymentRow[];
   partners: Array<{ id: string; partnerCode: string; fullName: string }>;
   unpaidCommissions: UnpaidComm[];
+  pendingApprovalCommissions?: PendingApprovalComm[];
 }) {
   const router = useRouter();
   const [modalOpen, setModalOpen] = React.useState(false);
@@ -65,6 +77,43 @@ export function PaymentsClient({
     null
   );
   const [uploading, setUploading] = React.useState(false);
+
+  // Void Payment confirmation modal (BUG-03)
+  const [voidTarget, setVoidTarget] = React.useState<PaymentRow | null>(null);
+  const [voiding, setVoiding] = React.useState(false);
+  const [approvingId, setApprovingId] = React.useState<string | null>(null);
+
+  const handleVoidPayment = async () => {
+    if (!voidTarget) return;
+    setVoiding(true);
+    const res = await fetch(`/api/payments/${voidTarget.id}`, {
+      method: "DELETE",
+    });
+    setVoiding(false);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      window.alert(d.error || "ยกเลิกรายการจ่ายเงินไม่สำเร็จ");
+      return;
+    }
+    setVoidTarget(null);
+    router.refresh();
+  };
+
+  const handleApproveCommission = async (commId: string) => {
+    setApprovingId(commId);
+    const res = await fetch(`/api/commissions/${commId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "UNPAID" }),
+    });
+    setApprovingId(null);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      window.alert(d.error || "อนุมัติรายการไม่สำเร็จ");
+      return;
+    }
+    router.refresh();
+  };
 
   const partnerUnpaid = React.useMemo(
     () =>
@@ -194,18 +243,66 @@ export function PaymentsClient({
         </p>
       </Card>
 
-      <Card>
+      {/* Pending Approval Commissions Queue (BUG-12) */}
+      {pendingApprovalCommissions.length > 0 ? (
+        <Card className="border-amber-200 bg-amber-50/40 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-amber-950">
+                รายการส่วนแบ่งการตลาดรออนุมัติ ({pendingApprovalCommissions.length} รายการ)
+              </h2>
+              <p className="text-xs text-amber-800/80">
+                กดอนุมัติเพื่อเปลี่ยนสถานะเป็น &quot;รอจ่าย&quot; และเปิดให้บันทึกการจ่ายเงินได้
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {pendingApprovalCommissions.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900">
+                    {c.partnerName}{" "}
+                    <span className="font-mono text-slate-400">
+                      ({c.partnerCode})
+                    </span>
+                  </p>
+                  <p className="text-slate-600">
+                    {c.projectTitle} ({c.projectCode}) •{" "}
+                    <span className="font-semibold text-blue-700">
+                      {formatCurrency(c.amount, { withSymbol: true })}
+                    </span>
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  disabled={approvingId === c.id}
+                  onClick={() => handleApproveCommission(c.id)}
+                  className="bg-emerald-600 hover:bg-emerald-700"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {approvingId === c.id ? "กำลังอนุมัติ..." : "อนุมัติ (รอจ่าย)"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="px-4 py-3">เลขที่เอกสาร / วันที่</th>
-                  <th className="px-4 py-3">พาร์ทเนอร์</th>
-                  <th className="px-4 py-3">รายการโครงการที่จัดสรร</th>
-                  <th className="px-4 py-3">ช่องทาง / อ้างอิง</th>
-                  <th className="px-4 py-3 text-right">ยอดจ่าย (บาท)</th>
-                  <th className="px-4 py-3 text-right">หลักฐาน</th>
+                  <th className="whitespace-nowrap px-4 py-3">เลขที่เอกสาร / วันที่</th>
+                  <th className="whitespace-nowrap px-4 py-3">พาร์ทเนอร์</th>
+                  <th className="whitespace-nowrap px-4 py-3">รายการโครงการที่จัดสรร</th>
+                  <th className="whitespace-nowrap px-4 py-3">ช่องทาง / อ้างอิง</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">ยอดจ่าย (บาท)</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">หลักฐาน / จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -270,14 +367,26 @@ export function PaymentsClient({
                               {att.fileName}
                             </a>
                           ))}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setUploadPaymentId(p.id)}
-                          >
-                            <Upload className="h-3 w-3" />
-                            แนบสลิป
-                          </Button>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setUploadPaymentId(p.id)}
+                            >
+                              <Upload className="h-3 w-3" />
+                              แนบสลิป
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setVoidTarget(p)}
+                              className="border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                              title="ยกเลิกรายการจ่ายเงิน (Void)"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              ยกเลิก
+                            </Button>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -461,6 +570,48 @@ export function PaymentsClient({
             onChange={handleUploadSlip}
           />
         </label>
+      </Modal>
+      {/* Void Payment Confirmation Modal (BUG-03) */}
+      <Modal
+        open={Boolean(voidTarget)}
+        onClose={() => setVoidTarget(null)}
+        title="ยืนยันการยกเลิกรายการจ่ายเงิน (Void)"
+        description="ระบบจะคืนยอดคงเหลือกลับไปยังรายการส่วนแบ่งการตลาดทั้งหมดในเอกสารนี้โดยอัตโนมัติ"
+        maxWidthClass="max-w-md"
+      >
+        {voidTarget ? (
+          <div className="space-y-4 text-sm">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
+              <p className="font-bold">
+                เลขที่เอกสาร: {voidTarget.paymentCode}
+              </p>
+              <p className="mt-1">
+                พาร์ทเนอร์: {voidTarget.partnerName} ({voidTarget.partnerCode})
+              </p>
+              <p className="mt-1 font-semibold">
+                ยอดเงินที่จะยกเลิก:{" "}
+                {formatCurrency(voidTarget.totalAmount, { withSymbol: true })}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setVoidTarget(null)}
+              >
+                ปิด
+              </Button>
+              <Button
+                type="button"
+                disabled={voiding}
+                onClick={handleVoidPayment}
+                className="bg-rose-600 hover:bg-rose-700"
+              >
+                {voiding ? "กำลังยกเลิก..." : "ยืนยันยกเลิก (Void)"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

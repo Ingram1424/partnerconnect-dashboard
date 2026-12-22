@@ -5,36 +5,51 @@ import { PaymentsClient } from "@/components/admin/payments-client";
 export const dynamic = "force-dynamic";
 
 export default async function AdminPaymentsPage() {
-  const [payments, partners, unpaidCommissions] = await Promise.all([
-    prisma.payment.findMany({
-      include: {
-        partner: { select: { id: true, partnerCode: true, fullName: true } },
-        recordedByUser: { select: { fullName: true } },
-        allocations: {
-          include: {
-            commission: {
-              include: {
-                project: { select: { projectCode: true, title: true } },
+  const [payments, partners, unpaidCommissions, pendingApproval] =
+    await Promise.all([
+      prisma.payment.findMany({
+        include: {
+          partner: { select: { id: true, partnerCode: true, fullName: true } },
+          recordedByUser: { select: { fullName: true } },
+          allocations: {
+            include: {
+              commission: {
+                include: {
+                  project: { select: { projectCode: true, title: true } },
+                },
               },
             },
           },
+          attachments: { select: { id: true, fileName: true } },
         },
-        attachments: { select: { id: true, fileName: true } },
-      },
-      orderBy: { paidAt: "desc" },
-    }),
-    prisma.partner.findMany({
-      select: { id: true, partnerCode: true, fullName: true },
-      orderBy: { partnerCode: "asc" },
-    }),
-    prisma.projectCommission.findMany({
-      where: { status: { in: ["UNPAID", "PARTIALLY_PAID", "PENDING_APPROVAL"] } },
-      include: {
-        project: { select: { projectCode: true, title: true } },
-      },
-      orderBy: { createdAt: "asc" },
-    }),
-  ]);
+        orderBy: { paidAt: "desc" },
+      }),
+      prisma.partner.findMany({
+        select: { id: true, partnerCode: true, fullName: true },
+        orderBy: { partnerCode: "asc" },
+      }),
+      prisma.projectCommission.findMany({
+        where: {
+          status: { in: ["UNPAID", "PARTIALLY_PAID"] },
+          project: { status: { not: "CANCELLED" } },
+        },
+        include: {
+          project: { select: { projectCode: true, title: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.projectCommission.findMany({
+        where: {
+          status: "PENDING_APPROVAL",
+          project: { status: { not: "CANCELLED" } },
+        },
+        include: {
+          partner: { select: { partnerCode: true, fullName: true } },
+          project: { select: { projectCode: true, title: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
 
   return (
     <PaymentsClient
@@ -71,6 +86,15 @@ export default async function AdminPaymentsPage() {
           remainingAmount: Math.max(0, Number((amount - paidAmount).toFixed(2))),
         };
       })}
+      pendingApprovalCommissions={pendingApproval.map((c) => ({
+        id: c.id,
+        partnerCode: c.partner.partnerCode,
+        partnerName: c.partner.fullName,
+        projectCode: c.project.projectCode,
+        projectTitle: c.project.title,
+        commissionType: c.commissionType,
+        amount: toNumber(c.amount),
+      }))}
     />
   );
 }

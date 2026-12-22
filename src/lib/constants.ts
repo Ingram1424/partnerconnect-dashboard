@@ -43,6 +43,7 @@ export const COMMISSION_STATUS_LABELS: Record<CommissionStatus, string> = {
   UNPAID: "รอจ่าย",
   PARTIALLY_PAID: "จ่ายบางส่วน",
   PAID: "จ่ายครบแล้ว",
+  CANCELLED: "ยกเลิก",
 };
 
 export const COMMISSION_STATUS_COLORS: Record<CommissionStatus, string> = {
@@ -50,6 +51,7 @@ export const COMMISSION_STATUS_COLORS: Record<CommissionStatus, string> = {
   UNPAID: "bg-amber-100 text-amber-800 border-amber-200",
   PARTIALLY_PAID: "bg-blue-100 text-blue-800 border-blue-200",
   PAID: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  CANCELLED: "bg-rose-100 text-rose-700 border-rose-200",
 };
 
 export const COMMISSION_TYPE_LABELS: Record<CommissionType, string> = {

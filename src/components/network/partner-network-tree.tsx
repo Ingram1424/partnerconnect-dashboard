@@ -156,40 +156,55 @@ export function PartnerNetworkTree({
         </>
       ) : null}
 
-      {/* Level 1 Partners */}
-      <div className="relative w-full">
-        {level1.length > 1 ? (
-          <div className="mx-auto hidden h-0.5 w-2/3 max-w-3xl bg-slate-300 md:block" />
-        ) : null}
+      {/* Level 1 Partners — single horizontal scrollable row so connectors never cross rows */}
+      <div className="relative w-full overflow-x-auto pb-2">
+        <div className="mx-auto flex w-max min-w-full flex-col items-center px-2">
+          {level1.length > 1 ? (
+            <div
+              className="hidden h-0.5 bg-slate-300 md:block"
+              style={{
+                width: `calc(100% - ${Math.round(100 / level1.length)}%)`,
+              }}
+            />
+          ) : null}
 
-        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 md:flex md:flex-wrap md:justify-center md:gap-5">
-          {level1.map((p) => {
-            const isSelected = p.id === selectedId;
-            return (
-              <div
-                key={p.id}
-                className="flex flex-col items-center md:w-64"
-              >
-                <div className="hidden h-6 w-0.5 bg-slate-300 md:block" />
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(isSelected ? null : p.id)}
-                  className={`w-full rounded-2xl border-2 p-4 text-center transition-all cursor-pointer ${
-                    isSelected
-                      ? "border-[#0F294A] bg-[#0F294A] text-white shadow-md"
-                      : "border-slate-200 bg-white text-slate-900 hover:border-blue-400 hover:shadow-sm"
-                  }`}
+          <div className="flex flex-col items-center gap-4 md:flex-row md:flex-nowrap md:items-stretch md:justify-center md:gap-5">
+            {level1.map((p) => {
+              const isSelected = p.id === selectedId;
+              return (
+                <div
+                  key={p.id}
+                  className="flex w-72 flex-col items-center md:w-60 shrink-0"
                 >
-                  <div className="flex flex-col items-center">
-                    <div
-                      className={`flex h-12 w-12 items-center justify-center rounded-full text-sm font-bold ${
-                        isSelected
-                          ? "bg-white/20 text-white"
-                          : "bg-blue-50 text-[#0F294A]"
-                      }`}
-                    >
-                      {p.fullName.slice(0, 2)}
-                    </div>
+                  <div className="hidden h-6 w-0.5 bg-slate-300 md:block" />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(isSelected ? null : p.id)}
+                    className={`w-full flex-1 rounded-2xl border-2 p-4 text-center transition-all cursor-pointer ${
+                      isSelected
+                        ? "border-[#0F294A] bg-[#0F294A] text-white shadow-md"
+                        : "border-slate-200 bg-white text-slate-900 hover:border-blue-400 hover:shadow-sm"
+                    }`}
+                  >
+                    <div className="flex flex-col items-center">
+                      {p.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={p.avatarUrl}
+                          alt={p.fullName}
+                          className="h-12 w-12 rounded-full border-2 border-white/80 object-cover shadow-xs"
+                        />
+                      ) : (
+                        <div
+                          className={`flex h-12 w-12 items-center justify-center rounded-full text-sm font-bold ${
+                            isSelected
+                              ? "bg-white/20 text-white"
+                              : "bg-blue-50 text-[#0F294A]"
+                          }`}
+                        >
+                          {p.fullName.slice(0, 2)}
+                        </div>
+                      )}
                     <span
                       className={`mt-2 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
                         isSelected
@@ -220,11 +235,12 @@ export function PartnerNetworkTree({
                         }`}
                       />
                     </div>
-                  </div>
-                </button>
-              </div>
-            );
-          })}
+                    </div>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -272,9 +288,18 @@ export function PartnerNetworkTree({
                     className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0F294A] text-xs font-bold text-white">
-                        {child.fullName.slice(0, 2)}
-                      </div>
+                      {child.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={child.avatarUrl}
+                          alt={child.fullName}
+                          className="h-11 w-11 shrink-0 rounded-full border border-slate-200 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0F294A] text-xs font-bold text-white">
+                          {child.fullName.slice(0, 2)}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <p className="font-mono text-[11px] font-semibold text-blue-700">
                           {child.partnerCode} • Lv.{child.level}

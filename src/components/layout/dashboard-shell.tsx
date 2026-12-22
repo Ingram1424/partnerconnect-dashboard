@@ -93,14 +93,28 @@ export function DashboardShell({
   const [pwOpen, setPwOpen] = React.useState(false);
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
   const [pwError, setPwError] = React.useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = React.useState(false);
   const [pwLoading, setPwLoading] = React.useState(false);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
+    await signOut({ callbackUrl: "/login" });
+  };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwError(null);
     setPwSuccess(false);
+    if (newPassword !== confirmPassword) {
+      setPwError("รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน");
+      return;
+    }
     setPwLoading(true);
     try {
       const res = await fetch("/api/account/password", {
@@ -115,6 +129,7 @@ export function DashboardShell({
         setPwSuccess(true);
         setCurrentPassword("");
         setNewPassword("");
+        setConfirmPassword("");
       }
     } catch {
       setPwError("เกิดข้อผิดพลาดในการเชื่อมต่อ");
@@ -219,7 +234,7 @@ export function DashboardShell({
           </button>
           <button
             type="button"
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={handleLogout}
             className="flex items-center justify-center gap-1.5 rounded-lg bg-rose-500/20 px-3 py-2 text-xs text-rose-100 hover:bg-rose-500/35 cursor-pointer"
             title="ออกจากระบบ"
           >
@@ -260,7 +275,7 @@ export function DashboardShell({
       ) : null}
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col lg:pl-64">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64 print:pl-0 print:ml-0">
         {previewBanner ? (
           <div className="no-print sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-xs font-medium text-slate-950 shadow-xs">
             <div className="flex items-center gap-2">
@@ -349,6 +364,17 @@ export function DashboardShell({
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label htmlFor="confirm-pw">ยืนยันรหัสผ่านใหม่</Label>
+            <Input
+              id="confirm-pw"
+              type="password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

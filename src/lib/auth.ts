@@ -1,10 +1,18 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "./prisma";
 import { checkRateLimit, resetRateLimit } from "./rate-limit";
 import { recordAuditLog } from "./audit";
+
+class RateLimitedError extends CredentialsSignin {
+  code = "rate_limited";
+}
+
+class AccountSuspendedError extends CredentialsSignin {
+  code = "account_suspended";
+}
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, "กรุณากรอกชื่อผู้ใช้งาน"),
@@ -42,15 +50,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         username: { label: "ชื่อผู้ใช้งาน", type: "text" },
         password: { label: "รหัสผ่าน", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
         const { username, password } = parsed.data;
-        const rateKey = `login:${username.toLowerCase()}`;
-        const rate = checkRateLimit(rateKey, 10, 15 * 60 * 1000);
-        if (!rate.allowed) {
-          throw new Error("RATE_LIMITED");
+        const clientIp =
+          request?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+          request?.headers?.get("x-real-ip") ||
+          "unknown";
+
+        const rateKey = `login:user:${username.toLowerCase()}`;
+        const ipRateKey = `login:ip:${clientIp}`;
+        const userRate = checkRateLimit(rateKey, 10, 15 * 60 * 1000);
+        const ipRate =
+          clientIp !== "unknown"
+            ? checkRateLimit(ipRateKey, 30, 15 * 60 * 1000)
+            : { allowed: true, remaining: 30, retryAfterSeconds: 0 };
+
+        if (!userRate.allowed || !ipRate.allowed) {
+          throw new RateLimitedError();
         }
 
         const user = await prisma.user.findUnique({
@@ -67,6 +86,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             actorName: username,
             action: "LOGIN_FAILED",
             entityType: "AUTH",
+            ipAddress: clientIp !== "unknown" ? clientIp : undefined,
             summary: `เข้าสู่ระบบไม่สำเร็จ (ไม่พบผู้ใช้: ${username})`,
           });
           return null;
@@ -79,13 +99,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             action: "LOGIN_BLOCKED",
             entityType: "AUTH",
             entityId: user.id,
+            ipAddress: clientIp !== "unknown" ? clientIp : undefined,
             summary: `บัญชี ${user.username} ถูกระงับการใช้งาน`,
           });
-          throw new Error("ACCOUNT_SUSPENDED");
+          throw new AccountSuspendedError();
         }
 
         if (user.role === "PARTNER" && user.partner?.status === "SUSPENDED") {
-          throw new Error("ACCOUNT_SUSPENDED");
+          throw new AccountSuspendedError();
         }
 
         const isValid = await bcrypt.compare(password, user.passwordHash);
@@ -96,6 +117,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             action: "LOGIN_FAILED",
             entityType: "AUTH",
             entityId: user.id,
+            ipAddress: clientIp !== "unknown" ? clientIp : undefined,
             summary: `รหัสผ่านไม่ถูกต้องสำหรับผู้ใช้ ${user.username}`,
           });
           return null;
@@ -114,6 +136,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           action: "LOGIN_SUCCESS",
           entityType: "AUTH",
           entityId: user.id,
+          ipAddress: clientIp !== "unknown" ? clientIp : undefined,
           summary: `เข้าสู่ระบบสำเร็จ (${user.role})`,
         });
 
@@ -125,6 +148,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           role: user.role,
           partnerId: user.partner?.id ?? null,
           partnerCode: user.partner?.partnerCode ?? null,
+          tokenVersion: user.tokenVersion,
         };
       },
     }),
@@ -138,6 +162,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.role = user.role;
         token.partnerId = user.partnerId;
         token.partnerCode = user.partnerCode;
+        token.tokenVersion = user.tokenVersion ?? 0;
       }
       return token;
     },
@@ -150,6 +175,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         role: token.role,
         partnerId: token.partnerId,
         partnerCode: token.partnerCode,
+        tokenVersion: token.tokenVersion ?? 0,
       };
       return session;
     },

@@ -10,6 +10,7 @@ declare module "next-auth" {
     role: UserRole;
     partnerId: string | null;
     partnerCode: string | null;
+    tokenVersion: number;
   }
 
   interface Session {
@@ -21,6 +22,7 @@ declare module "next-auth" {
       role: UserRole;
       partnerId: string | null;
       partnerCode: string | null;
+      tokenVersion: number;
     };
   }
 }
@@ -33,5 +35,6 @@ declare module "next-auth/jwt" {
     role: UserRole;
     partnerId: string | null;
     partnerCode: string | null;
+    tokenVersion: number;
   }
 }

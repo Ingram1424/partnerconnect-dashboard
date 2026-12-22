@@ -25,7 +25,13 @@ export default async function AdminNetworkPage() {
           where: { status: { not: "CANCELLED" } },
           select: { projectValue: true },
         },
-        commissions: { select: { amount: true } },
+        commissions: {
+          where: {
+            status: { not: "CANCELLED" },
+            project: { status: { not: "CANCELLED" } },
+          },
+          select: { amount: true },
+        },
       },
       orderBy: [{ level: "asc" }, { partnerCode: "asc" }],
     }),

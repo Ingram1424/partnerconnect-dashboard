@@ -57,7 +57,16 @@ export interface PartnerCardItem {
 }
 
 function generateEasyPassword() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  const letters = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  let out = "";
+  for (let i = 0; i < 4; i++) {
+    out += letters[Math.floor(Math.random() * letters.length)];
+  }
+  for (let i = 0; i < 4; i++) {
+    out += digits[Math.floor(Math.random() * digits.length)];
+  }
+  return out;
 }
 
 export function PartnerCardsHome({
@@ -108,6 +117,29 @@ export function PartnerCardsHome({
     parentName: string | null;
   } | null>(null);
   const [copiedSummary, setCopiedSummary] = React.useState(false);
+
+  // Custom Cascade Delete Confirmation Modal (BUG-20)
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<PartnerCardItem | null>(null);
+  const [deleteConfirmCode, setDeleteConfirmCode] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
+
+  // Compute all descendant IDs of the currently edited partner to prevent cycle selection (BUG-14)
+  const excludedParentIds = React.useMemo(() => {
+    if (!editing) return new Set<string>();
+    const excluded = new Set<string>([editing.id]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const p of partners) {
+        if (p.parentPartnerId && excluded.has(p.parentPartnerId) && !excluded.has(p.id)) {
+          excluded.add(p.id);
+          added = true;
+        }
+      }
+    }
+    return excluded;
+  }, [editing, partners]);
 
   const rootPartnersCount = React.useMemo(
     () => partners.filter((p) => !p.parentPartnerId || p.level === 1).length,
@@ -300,19 +332,25 @@ export function PartnerCardsHome({
     setTimeout(() => setCopiedId(null), 2200);
   };
 
-  const handleDeletePartner = async (p: PartnerCardItem) => {
-    const ok = window.confirm(
-      `ยืนยันการลบพาร์ทเนอร์ "${p.fullName}" (${p.partnerCode}) และข้อมูลสถานที่/โครงการ/ส่วนแบ่งที่ผูกอยู่ทั้งหมด?\n\nการลบนี้ไม่สามารถย้อนกลับได้`
-    );
-    if (!ok) return;
-    const res = await fetch(`/api/partners/${p.id}?force=true`, {
+  const openDeleteModal = (p: PartnerCardItem) => {
+    setDeleteTarget(p);
+    setDeleteConfirmCode("");
+  };
+
+  const handleConfirmDeletePartner = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await fetch(`/api/partners/${deleteTarget.id}?force=true`, {
       method: "DELETE",
     });
+    setDeleting(false);
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
       window.alert(d.error || "ลบพาร์ทเนอร์ไม่สำเร็จ");
       return;
     }
+    setDeleteTarget(null);
+    setDeleteConfirmCode("");
     router.refresh();
   };
 
@@ -394,13 +432,34 @@ export function PartnerCardsHome({
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
           <Users className="mx-auto h-10 w-10 text-slate-300" />
-          <p className="mt-3 text-sm font-medium text-slate-600">
-            ยังไม่มีรายชื่อพาร์ทเนอร์
-          </p>
-          <Button onClick={openCreateRoot} size="sm" className="mt-4 rounded-xl">
-            <Plus className="h-4 w-4" />
-            เพิ่มพาร์ทเนอร์หลักคนแรก
-          </Button>
+          {search.trim() ? (
+            <>
+              <p className="mt-3 text-sm font-medium text-slate-700">
+                ไม่พบพาร์ทเนอร์ที่ตรงกับ &quot;{search.trim()}&quot;
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                ลองตรวจสอบคำสะกด หรือล้างคำค้นหาเพื่อดูรายชื่อทั้งหมด
+              </p>
+              <Button
+                onClick={() => setSearch("")}
+                size="sm"
+                variant="outline"
+                className="mt-4 rounded-xl"
+              >
+                ล้างคำค้นหา
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-sm font-medium text-slate-600">
+                ยังไม่มีรายชื่อพาร์ทเนอร์
+              </p>
+              <Button onClick={openCreateRoot} size="sm" className="mt-4 rounded-xl">
+                <Plus className="h-4 w-4" />
+                เพิ่มพาร์ทเนอร์หลักคนแรก
+              </Button>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -430,7 +489,7 @@ export function PartnerCardsHome({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDeletePartner(p)}
+                  onClick={() => openDeleteModal(p)}
                   title="ลบพาร์ทเนอร์นี้"
                   className="rounded-lg bg-rose-500/25 p-1.5 text-rose-100 backdrop-blur-xs transition hover:bg-rose-600 hover:text-white cursor-pointer"
                 >
@@ -520,11 +579,13 @@ export function PartnerCardsHome({
                     </p>
                     <p className="text-slate-400">{p.projectsCount} งาน</p>
                   </div>
-                  <div className="border-l border-slate-200">
-                    <p className="font-bold text-blue-700">
+                  <div className="border-l border-slate-200 pl-1">
+                    <p className="font-bold text-blue-700 whitespace-nowrap">
                       {formatCurrency(p.totalCommission, { withSymbol: true })}
                     </p>
-                    <p className="text-slate-400">ส่วนแบ่งการตลาด</p>
+                    <p className="text-[10px] text-slate-400 whitespace-nowrap">
+                      ส่วนแบ่งการตลาด
+                    </p>
                   </div>
                 </div>
 
@@ -684,7 +745,7 @@ export function PartnerCardsHome({
                   />
                 </div>
                 <div>
-                  <Label>รหัสผ่านเริ่มต้น (สุ่ม 6 หลัก) *</Label>
+                  <Label>รหัสผ่านเริ่มต้น (สุ่ม 8 ตัวอักษร) *</Label>
                   <div className="flex gap-1.5">
                     <Input
                       required
@@ -747,6 +808,14 @@ export function PartnerCardsHome({
               />
             </div>
             <div>
+              <Label>บริษัท / หน่วยงาน (ไม่บังคับ)</Label>
+              <Input
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+                placeholder="เช่น บริษัท เอ บี ซี จำกัด"
+              />
+            </div>
+            <div>
               <Label>รหัสพาร์ทเนอร์</Label>
               <Input
                 required
@@ -755,8 +824,8 @@ export function PartnerCardsHome({
                 className="font-mono"
               />
             </div>
-            <div className="sm:col-span-2">
-              <Label>รูปโปรไฟล์ (ไม่บังคับ — อัปโหลด JPG / PNG)</Label>
+            <div>
+              <Label>รูปโปรไฟล์ (ไม่บังคับ)</Label>
               <Input
                 type="file"
                 accept="image/*"
@@ -774,7 +843,7 @@ export function PartnerCardsHome({
                 >
                   <option value="">— พาร์ทเนอร์หลัก (Level 1) —</option>
                   {partners
-                    .filter((p) => p.id !== editing.id)
+                    .filter((p) => !excludedParentIds.has(p.id))
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.partnerCode} — {p.fullName} (Lv.{p.level})
@@ -947,6 +1016,70 @@ export function PartnerCardsHome({
                 className="w-full rounded-xl"
               >
                 ปิดหน้าต่าง
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+      {/* Custom Cascade Delete Confirmation Modal (BUG-20) */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="ยืนยันการลบพาร์ทเนอร์ถาวร"
+        description="การลบนี้ไม่สามารถย้อนกลับได้ กรุณาตรวจสอบข้อมูลที่จะถูกลบทั้งหมดก่อนยืนยัน"
+        maxWidthClass="max-w-md"
+      >
+        {deleteTarget ? (
+          <div className="space-y-4 text-sm">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900 space-y-1">
+              <p className="font-bold text-sm">
+                {deleteTarget.fullName} ({deleteTarget.partnerCode})
+              </p>
+              <p>
+                ข้อมูลที่จะถูกลบถาวร: <strong>{deleteTarget.locationsCount} สถานที่</strong>,{" "}
+                <strong>{deleteTarget.projectsCount} โครงการ</strong>, และยอดส่วนแบ่งการตลาด{" "}
+                <strong>
+                  {formatCurrency(deleteTarget.totalCommission, {
+                    withSymbol: true,
+                  })}
+                </strong>{" "}
+                รวมถึงประวัติการจ่ายเงินทั้งหมดของพาร์ทเนอร์นี้
+              </p>
+            </div>
+            <div>
+              <Label>
+                พิมพ์รหัสพาร์ทเนอร์{" "}
+                <strong className="font-mono text-rose-700">
+                  {deleteTarget.partnerCode}
+                </strong>{" "}
+                เพื่อยืนยันการลบถาวร
+              </Label>
+              <Input
+                value={deleteConfirmCode}
+                onChange={(e) => setDeleteConfirmCode(e.target.value)}
+                placeholder={deleteTarget.partnerCode}
+                className="font-mono"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeleteTarget(null)}
+              >
+                ยกเลิก
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  deleting ||
+                  deleteConfirmCode.trim().toUpperCase() !==
+                    deleteTarget.partnerCode.toUpperCase()
+                }
+                onClick={handleConfirmDeletePartner}
+                className="bg-rose-600 hover:bg-rose-700"
+              >
+                {deleting ? "กำลังลบ..." : "ยืนยันลบถาวร"}
               </Button>
             </div>
           </div>
