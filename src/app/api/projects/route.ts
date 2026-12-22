@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-guard";
 import { recordAuditLog } from "@/lib/audit";
-import { toNumber } from "@/lib/format";
+import { roundHalfUp, toNumber } from "@/lib/format";
 
 const commissionItemSchema = z
   .object({
@@ -178,8 +178,8 @@ export async function POST(req: Request) {
         data: d.commissions.map((c) => {
           const computedAmount =
             c.calcMethod === "PERCENTAGE" && c.ratePercent != null
-              ? Number(((d.projectValue * c.ratePercent) / 100).toFixed(2))
-              : c.amount;
+              ? roundHalfUp((d.projectValue * c.ratePercent) / 100, 2)
+              : roundHalfUp(c.amount, 2);
           return {
             projectId: created.id,
             partnerId: c.partnerId,

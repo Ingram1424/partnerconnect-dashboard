@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-guard";
 import { recordAuditLog } from "@/lib/audit";
-import { toNumber } from "@/lib/format";
+import { roundHalfUp, toNumber } from "@/lib/format";
 
 const updateSchema = z.object({
   commissionType: z.enum(["DIRECT", "NETWORK"]).optional(),
@@ -45,11 +45,12 @@ export async function PATCH(
   let nextAmount = toNumber(existing.amount);
   const nextMethod = d.calcMethod ?? existing.calcMethod;
   if (nextMethod === "PERCENTAGE" && d.ratePercent != null) {
-    nextAmount = Number(
-      ((toNumber(existing.project.projectValue) * d.ratePercent) / 100).toFixed(2)
+    nextAmount = roundHalfUp(
+      (toNumber(existing.project.projectValue) * d.ratePercent) / 100,
+      2
     );
   } else if (d.amount !== undefined) {
-    nextAmount = d.amount;
+    nextAmount = roundHalfUp(d.amount, 2);
   }
 
   if (nextAmount < paidNum) {

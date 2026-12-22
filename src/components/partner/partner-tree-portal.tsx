@@ -41,7 +41,7 @@ import {
   PROJECT_STATUS_COLORS,
   PROJECT_STATUS_LABELS,
 } from "@/lib/constants";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, roundHalfUp } from "@/lib/format";
 import type { NetworkPartnerNodeData } from "@/components/network/partner-network-tree";
 
 export interface PortalCommissionItem {
@@ -222,13 +222,12 @@ export function PartnerTreePortal({
 
   const computeRowAmount = (row: DraftComm, valStr: string) => {
     if (row.calcMethod === "PERCENTAGE") {
-      return Number(
-        (((Number(valStr) || 0) * (Number(row.ratePercent) || 0)) / 100).toFixed(
-          2
-        )
+      return roundHalfUp(
+        ((Number(valStr) || 0) * (Number(row.ratePercent) || 0)) / 100,
+        2
       );
     }
-    return Number(row.amount) || 0;
+    return roundHalfUp(Number(row.amount) || 0, 2);
   };
 
   // Admin: Add Sub-Partner Modal

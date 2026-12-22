@@ -75,7 +75,7 @@ export function ReportsClient({
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
           <p className="text-xs text-slate-500">มูลค่าโครงการรวม</p>
           <p className="mt-1 text-xl font-bold text-[#0F294A]">
@@ -113,23 +113,23 @@ export function ReportsClient({
         </Card>
       </div>
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle>ตารางสรุปยอดรายพาร์ทเนอร์</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="px-4 py-3">รหัส</th>
-                  <th className="px-4 py-3">ชื่อพาร์ทเนอร์</th>
-                  <th className="px-4 py-3 text-center">ระดับ</th>
-                  <th className="px-4 py-3 text-center">สถานที่</th>
-                  <th className="px-4 py-3 text-right">มูลค่างานรวม</th>
-                  <th className="px-4 py-3 text-right">ส่วนแบ่งรวม</th>
-                  <th className="px-4 py-3 text-right">จ่ายแล้ว</th>
-                  <th className="px-4 py-3 text-right">คงเหลือ</th>
+                  <th className="whitespace-nowrap px-4 py-3">รหัส</th>
+                  <th className="whitespace-nowrap px-4 py-3">ชื่อพาร์ทเนอร์</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-center">ระดับ</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-center">สถานที่</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">มูลค่างานรวม</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">ส่วนแบ่งรวม</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">จ่ายแล้ว</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">คงเหลือ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

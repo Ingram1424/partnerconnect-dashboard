@@ -12,6 +12,13 @@ export function toNumber(
   return Number(value.toString());
 }
 
+export function roundHalfUp(value: number, decimals = 2): number {
+  if (!Number.isFinite(value)) return 0;
+  const factor = Math.pow(10, decimals);
+  const sign = value < 0 ? -1 : 1;
+  return (sign * Math.floor(Math.abs(value) * factor + 0.5 + 1e-9)) / factor;
+}
+
 export function formatCurrency(
   value: Prisma.Decimal | number | string | null | undefined,
   options?: { withSymbol?: boolean; decimals?: number }
